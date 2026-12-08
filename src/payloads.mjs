@@ -1,0 +1,100 @@
+/**
+ * Backend-verified payload builders for ModelPop AI's unified endpoints.
+ * Strictly aligned with ModelPop's production task plugin decoders:
+ * - doubao (seedance-2.5*, seedance-2.0*): seconds, metadata.{resolution,ratio}, images[] / input_reference
+ * - alibaba (wan3.0-video*): duration, uppercase resolution (480P/720P/1080P), ratio, images[]
+ * - xai (grok-imagine-video-1.5): duration, lowercase resolution (480p/720p/1080p), aspect_ratio, input_reference
+ * - hailuo (MiniMax-H3*): duration, uppercase resolution (768P/1080P/2K/4K), ratio, input_reference
+ */
+
+export function normalizeBaseUrl(rawUrl = 'https://modelpop.dev/v1') {
+  const trimmed = String(rawUrl || 'https://modelpop.dev/v1').trim().replace(/\/+$/, '')
+  return trimmed.endsWith('/v1') ? trimmed : `${trimmed}/v1`
+}
+
+export function buildUnifiedVideoPayload({
+  model,
+  prompt,
+  duration = 5,
+  resolution = '720p',
+  aspectRatio = '16:9',
+  imageUrl = '',
+}) {
+  const m = String(model || '').trim()
+  const lower = m.toLowerCase()
+  const resLower = String(resolution || '720p').trim().toLowerCase()
+  const resUpper = resLower.toUpperCase()
+  const img = String(imageUrl || '').trim()
+
+  if (lower.startsWith('seedance-')) {
+    const body = {
+      model: m,
+      prompt,
+      seconds: String(duration),
+      metadata: {
+        resolution: resLower,
+        ratio: aspectRatio,
+      },
+    }
+    if (img) body.input_reference = img
+    return body
+  }
+
+  if (lower.startsWith('grok-imagine-video')) {
+    const body = {
+      model: m,
+      prompt,
+      duration: Number(duration),
+      resolution: resLower,
+      aspect_ratio: aspectRatio,
+    }
+    if (img) body.input_reference = img
+    return body
+  }
+
+  if (lower.startsWith('minimax-h3')) {
+    const body = {
+      model: m,
+      prompt,
+      duration: Number(duration),
+      resolution: resUpper,
+      ratio: aspectRatio,
+    }
+    if (img) body.input_reference = img
+    return body
+  }
+
+  // Default: Wan 3.0 / Alibaba unified video schema
+  const body = {
+    model: m,
+    prompt,
+    duration: Number(duration),
+    resolution: resUpper,
+    ratio: aspectRatio,
+  }
+  if (img) body.images = [img]
+  return body
+}
+
+export function buildImagePayload({ model, prompt, size = '1024x1024', n = 1 }) {
+  return {
+    model: String(model || 'gpt-image-2.6-flare').trim(),
+    prompt,
+    size,
+    n: Number(n) || 1,
+  }
+}
+
+export function buildChatPayload({ model, systemPrompt = '', prompt, temperature = 0.7, maxTokens = 1024 }) {
+  const messages = []
+  if (systemPrompt && String(systemPrompt).trim()) {
+    messages.push({ role: 'system', content: String(systemPrompt).trim() })
+  }
+  messages.push({ role: 'user', content: prompt })
+  return {
+    model: String(model || 'claude-sonnet-5').trim(),
+    messages,
+    temperature: Number(temperature),
+    max_tokens: Number(maxTokens) || 1024,
+  }
+}

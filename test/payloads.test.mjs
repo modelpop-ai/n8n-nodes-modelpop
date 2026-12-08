@@ -1,0 +1,76 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  normalizeBaseUrl,
+  buildUnifiedVideoPayload,
+  buildImagePayload,
+  buildChatPayload,
+} from '../src/payloads.mjs'
+
+test('normalizeBaseUrl appends /v1 cleanly', () => {
+  assert.equal(normalizeBaseUrl('https://modelpop.dev'), 'https://modelpop.dev/v1')
+  assert.equal(normalizeBaseUrl('https://modelpop.dev/v1/'), 'https://modelpop.dev/v1')
+})
+
+test('seedance-2.5 uses seconds + metadata.{resolution,ratio} + input_reference', () => {
+  const body = buildUnifiedVideoPayload({
+    model: 'seedance-2.5',
+    prompt: 'Ocean waves at sunrise',
+    duration: 5,
+    resolution: '720P',
+    aspectRatio: '16:9',
+    imageUrl: 'https://example.com/frame.png',
+  })
+  assert.equal(body.seconds, '5')
+  assert.deepEqual(body.metadata, { resolution: '720p', ratio: '16:9' })
+  assert.equal(body.input_reference, 'https://example.com/frame.png')
+  assert.equal(body.resolution, undefined)
+})
+
+test('grok-imagine-video-1.5 uses aspect_ratio and lowercase resolution', () => {
+  const body = buildUnifiedVideoPayload({
+    model: 'grok-imagine-video-1.5',
+    prompt: 'Cyberpunk city flythrough',
+    duration: 6,
+    resolution: '720P',
+    aspectRatio: '9:16',
+  })
+  assert.equal(body.resolution, '720p')
+  assert.equal(body.aspect_ratio, '9:16')
+  assert.equal(body.ratio, undefined)
+})
+
+test('MiniMax-H3 uses uppercase resolution and ratio', () => {
+  const body = buildUnifiedVideoPayload({
+    model: 'MiniMax-H3',
+    prompt: 'Product reveal shot',
+    duration: 6,
+    resolution: '2k',
+    aspectRatio: '16:9',
+  })
+  assert.equal(body.resolution, '2K')
+  assert.equal(body.ratio, '16:9')
+})
+
+test('wan3.0-video uses uppercase resolution and images array', () => {
+  const body = buildUnifiedVideoPayload({
+    model: 'wan3.0-video',
+    prompt: 'Studio lighting turnaround',
+    duration: 5,
+    resolution: '720p',
+    aspectRatio: '16:9',
+    imageUrl: 'https://example.com/product.jpg',
+  })
+  assert.equal(body.resolution, '720P')
+  assert.deepEqual(body.images, ['https://example.com/product.jpg'])
+})
+
+test('image and chat payload builders preserve canonical model IDs', () => {
+  const img = buildImagePayload({ model: 'gpt-image-2.6-flare', prompt: 'Minimal icon', size: '1024x1024', n: 2 })
+  assert.equal(img.model, 'gpt-image-2.6-flare')
+  assert.equal(img.n, 2)
+
+  const chat = buildChatPayload({ model: 'claude-sonnet-5', systemPrompt: 'Be concise', prompt: 'Hello' })
+  assert.equal(chat.messages.length, 2)
+  assert.equal(chat.messages[0].role, 'system')
+})

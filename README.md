@@ -1,0 +1,46 @@
+# n8n-nodes-modelpop
+
+Official **n8n** community node for **[ModelPop AI](https://modelpop.dev)** — unified multimodal AI API gateway for frontier **Video, Image, and LLM** models with transparent pay-as-you-go USD billing ($0 monthly fee) and automatic **$0 refunds on failed media tasks**.
+
+## Supported Resources & Canonical Models
+
+- **Video Generation (`POST /v1/videos` + auto-polling):**
+  - `seedance-2.5` / `seedance-2.5-cn` / `seedance-2.5-flash` / `seedance-2.0`
+  - `wan3.0-video` / `wan3.0-video-prime`
+  - `MiniMax-H3` / `MiniMax-H3-Max`
+  - `grok-imagine-video-1.5`
+- **Image Generation (`POST /v1/images/generations`):**
+  - `gpt-image-2.6-flare` ($0.009/img) / `gpt-image-2.6-sunburst`
+  - `nano-banana-pro` / `nano-banana-2.1`
+  - `midjourney-imagine-v8.2` / `midjourney-imagine-v7` (No Discord required)
+  - `Seedream5.5` / `Seedream5.0pro`
+- **Chat Completions (`POST /v1/chat/completions`):**
+  - `claude-opus-5`, `claude-sonnet-5`, `gpt-6.1-terra`, `gpt-6.2-astra`, `deepseek-v4.1-flash`, `gemini-4-argon`, `grok-4.7`
+
+All video model parameter schemas (`metadata.{resolution,ratio}` + `seconds` for Seedance, `aspect_ratio` for Grok, uppercase `720P`/`768P`/`2K` for Wan & MiniMax) are automatically normalized to match ModelPop's production decoders.
+
+## Installation (Self-Hosted n8n)
+
+```bash
+npm install github:modelpop-ai/n8n-nodes-modelpop
+```
+
+Or run unit tests locally:
+
+```bash
+npm test
+```
+
+## Credentials
+
+1. Create an API key at [modelpop.dev](https://modelpop.dev) (or request a **$2 developer evaluation key** in [GitHub Discussions](https://github.com/modelpop-ai/modelpop-examples/discussions/2)).
+2. Add **ModelPop AI API** credentials in n8n:
+   - **API Key:** `sk-...`
+   - **Base URL:** `https://modelpop.dev/v1`
+
+## Related Official Assets
+- Live Pricing & Catalog: https://modelpop.dev/pricing
+- Independent 90-Day Uptime Monitor: https://modelpop-ai.github.io/status/
+- Reproducible Multimodal API Benchmarks: https://modelpop-ai.github.io/benchmarks/
+- 1-Line `fal.subscribe()` & `replicate.run()` Drop-In Adapters: https://github.com/modelpop-ai/modelpop-examples
+- Official Glama-Verified MCP Server: https://github.com/modelpop-ai/modelpop-mcp-server

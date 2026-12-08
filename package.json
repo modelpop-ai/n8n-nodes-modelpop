@@ -1,0 +1,52 @@
+{
+  "name": "n8n-nodes-modelpop",
+  "version": "1.0.0",
+  "description": "Official n8n community node for ModelPop AI — unified multimodal Video (Seedance 2.5, Wan 3.0, MiniMax H3, Grok 1.5), Image (GPT Image 2.6, NanoBanana Pro, Midjourney V8.2), and LLM APIs with automatic $0 failed-task refunds.",
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "modelpop",
+    "ai-video",
+    "seedance",
+    "wan3",
+    "minimax-h3",
+    "midjourney-api",
+    "gpt-image",
+    "nanobanana",
+    "ai-gateway"
+  ],
+  "license": "MIT",
+  "homepage": "https://modelpop.dev",
+  "author": {
+    "name": "ModelPop AI",
+    "email": "support@modelpop.dev",
+    "url": "https://modelpop.dev"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/modelpop-ai/n8n-nodes-modelpop.git"
+  },
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "test": "node --test test/*.test.mjs"
+  },
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/ModelPopApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/ModelPop/ModelPop.node.js"
+    ]
+  },
+  "peerDependencies": {
+    "n8n-workflow": ">=1.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}
