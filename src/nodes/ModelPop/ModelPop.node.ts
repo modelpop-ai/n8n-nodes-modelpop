@@ -56,6 +56,17 @@ function buildUnifiedVideoBody(params: {
     if (img) body.input_reference = img
     return body
   }
+  if (lower === 'happywan') {
+    const body: Record<string, unknown> = {
+      model: m,
+      prompt: params.prompt,
+      duration: params.duration,
+      resolution: resUpper,
+      ratio: params.aspectRatio,
+    }
+    if (img) body.first_frame = img
+    return body
+  }
   const body: Record<string, unknown> = {
     model: m,
     prompt: params.prompt,
@@ -75,7 +86,7 @@ export class ModelPop implements INodeType {
     version: 1,
     subtitle: '={{$parameter["resource"] + ": " + $parameter["model"]}}',
     description:
-      'Generate Videos (Seedance 2.5, Wan 3.0, MiniMax H3, Grok 1.5), Images (GPT Image 2.6, NanoBanana Pro, Midjourney V8.2), and LLM completions via ModelPop AI with automatic $0 failed-task refunds.',
+      'Generate Videos (HappyWan / Wan 4, Seedance 2.5, Wan 3.0, MiniMax H3, Grok 1.5), Images (GPT Image 2.6, NanoBanana Pro, Midjourney V8.2), and LLM completions via ModelPop AI with automatic $0 failed-task refunds.',
     defaults: { name: 'ModelPop AI' },
     inputs: ['main'],
     outputs: ['main'],
@@ -100,7 +111,7 @@ export class ModelPop implements INodeType {
         default: 'seedance-2.5',
         required: true,
         description:
-          'Canonical ModelPop model ID (Video: seedance-2.5, wan3.0-video, MiniMax-H3, grok-imagine-video-1.5; Image: gpt-image-2.6-flare, nano-banana-pro, midjourney-imagine-v8.2; Chat: claude-sonnet-5, gpt-6.1-terra, deepseek-v4.1-flash, gemini-4-argon)',
+          'Canonical ModelPop model ID (Video: happywan, seedance-2.5, wan3.0-video, MiniMax-H3, grok-imagine-video-1.5; Image: gpt-image-2.6-flare, nano-banana-pro, midjourney-imagine-v8.2; Chat: claude-sonnet-5-5, gpt-6.2-sol, deepseek-v4.1-flash, gemini-4-argon — supports any live model on /api/pricing)',
       },
       {
         displayName: 'Prompt',

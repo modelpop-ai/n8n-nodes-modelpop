@@ -5,10 +5,12 @@ Official **n8n** community node for **[ModelPop AI](https://modelpop.dev)** — 
 ## Supported Resources & Canonical Models
 
 - **Video Generation (`POST /v1/videos` + auto-polling):**
+  - `happywan` (Alibaba Wan 4 — 2–45s clips, native audio `$0` extra, `$0.056/s` at 720P)
   - `seedance-2.5` / `seedance-2.5-cn` / `seedance-2.5-flash` / `seedance-2.0`
   - `wan3.0-video` / `wan3.0-video-prime`
-  - `MiniMax-H3` / `MiniMax-H3-Max`
+  - `MiniMax-H3` (`$0.037/s` 768P · `$0.049/s` 1080P · `$0.061/s` 2K) / `MiniMax-H3-Max`
   - `grok-imagine-video-1.5`
+  - *Dynamic string model ID — any newly launched ModelPop video model works Day-1 without waiting for a package update.*
 - **Image Generation (`POST /v1/images/generations`):**
   - `gpt-image-2.6-flare` ($0.009/img) / `gpt-image-2.6-sunburst`
   - `nano-banana-pro` / `nano-banana-2.1`
@@ -40,7 +42,8 @@ npm test
 
 ## Related Official Assets
 - Live Pricing & Catalog: https://modelpop.dev/pricing
+- Live 30-Day Production Reliability & `$0` Refund Proof: https://modelpop.dev/api/public/reliability
 - Independent 90-Day Uptime Monitor: https://modelpop-ai.github.io/status/
 - Reproducible Multimodal API Benchmarks: https://modelpop-ai.github.io/benchmarks/
 - 1-Line `fal.subscribe()` & `replicate.run()` Drop-In Adapters: https://github.com/modelpop-ai/modelpop-examples
-- Official Glama-Verified MCP Server: https://github.com/modelpop-ai/modelpop-mcp-server
+- Official Glama-Verified MCP Server (`v1.1.0`): https://github.com/modelpop-ai/modelpop-mcp-server

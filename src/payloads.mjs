@@ -2,6 +2,7 @@
  * Backend-verified payload builders for ModelPop AI's unified endpoints.
  * Strictly aligned with ModelPop's production task plugin decoders:
  * - doubao (seedance-2.5*, seedance-2.0*): seconds, metadata.{resolution,ratio}, images[] / input_reference
+ * - alibaba (happywan / Wan 4): duration (2–45 or -1), uppercase resolution (480P/720P/1080P), ratio, first_frame / reference_images
  * - alibaba (wan3.0-video*): duration, uppercase resolution (480P/720P/1080P), ratio, images[]
  * - xai (grok-imagine-video-1.5): duration, lowercase resolution (480p/720p/1080p), aspect_ratio, input_reference
  * - hailuo (MiniMax-H3*): duration, uppercase resolution (768P/1080P/2K/4K), ratio, input_reference
@@ -61,6 +62,18 @@ export function buildUnifiedVideoPayload({
       ratio: aspectRatio,
     }
     if (img) body.input_reference = img
+    return body
+  }
+
+  if (lower === 'happywan') {
+    const body = {
+      model: m,
+      prompt,
+      duration: Number(duration),
+      resolution: resUpper,
+      ratio: aspectRatio,
+    }
+    if (img) body.first_frame = img
     return body
   }
 

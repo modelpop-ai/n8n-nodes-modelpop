@@ -52,6 +52,23 @@ test('MiniMax-H3 uses uppercase resolution and ratio', () => {
   assert.equal(body.ratio, '16:9')
 })
 
+test('happywan (Alibaba Wan 4) uses uppercase resolution, ratio, and first_frame', () => {
+  const body = buildUnifiedVideoPayload({
+    model: 'happywan',
+    prompt: 'Sunrise mist drifting across terraced valleys',
+    duration: 10,
+    resolution: '720p',
+    aspectRatio: '16:9',
+    imageUrl: 'https://example.com/start.jpg',
+  })
+  assert.equal(body.model, 'happywan')
+  assert.equal(body.duration, 10)
+  assert.equal(body.resolution, '720P')
+  assert.equal(body.ratio, '16:9')
+  assert.equal(body.first_frame, 'https://example.com/start.jpg')
+  assert.equal(body.images, undefined)
+})
+
 test('wan3.0-video uses uppercase resolution and images array', () => {
   const body = buildUnifiedVideoPayload({
     model: 'wan3.0-video',
