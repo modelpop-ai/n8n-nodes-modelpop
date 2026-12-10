@@ -1,5 +1,7 @@
 # n8n-nodes-modelpop
 
+[![npm version](https://img.shields.io/npm/v/n8n-nodes-modelpop.svg)](https://www.npmjs.com/package/n8n-nodes-modelpop)
+
 Official **n8n** community node for **[ModelPop AI](https://modelpop.dev)** — unified multimodal AI API gateway for frontier **Video, Image, and LLM** models with transparent pay-as-you-go USD billing ($0 monthly fee) and automatic **$0 refunds on failed media tasks**.
 
 ## Supported Resources & Canonical Models
@@ -21,10 +23,18 @@ Official **n8n** community node for **[ModelPop AI](https://modelpop.dev)** — 
 
 All video model parameter schemas (`metadata.{resolution,ratio}` + `seconds` for Seedance, `aspect_ratio` for Grok, uppercase `720P`/`768P`/`2K` for Wan & MiniMax) are automatically normalized to match ModelPop's production decoders.
 
-## Installation (Self-Hosted n8n)
+## Installation (n8n Community Nodes or Self-Hosted)
+
+Install directly from **n8n → Settings → Community Nodes** by entering:
+
+```text
+n8n-nodes-modelpop
+```
+
+Or via npm CLI:
 
 ```bash
-npm install github:modelpop-ai/n8n-nodes-modelpop
+npm install n8n-nodes-modelpop
 ```
 
 Or run unit tests locally:
