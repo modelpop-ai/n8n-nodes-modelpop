@@ -14,6 +14,7 @@ Official **n8n** community node for **[ModelPop AI](https://modelpop.dev)** — 
   - `grok-imagine-video-1.5`
   - *Dynamic string model ID — any newly launched ModelPop video model works Day-1 without waiting for a package update.*
 - **Image Generation (`POST /v1/images/generations`):**
+  - `nano-banana-3` (Google Flagship — 1K/2K `$0.019`, true native 4K `$0.024`, transparency & 14-ref edits)
   - `gpt-image-2.6-flare` ($0.009/img) / `gpt-image-2.6-sunburst`
   - `nano-banana-pro` / `nano-banana-2.1`
   - `midjourney-imagine-v8.2` / `midjourney-imagine-v7` (No Discord required)
