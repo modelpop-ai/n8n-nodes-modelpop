@@ -28,8 +28,8 @@ All video model parameter schemas (`metadata.{resolution,ratio,content}` + `seco
 
 Import directly via **n8n → Workflows → Import from File** (or paste raw JSON from GitHub):
 
-1. **[`workflows/01-nano-banana-pro-to-minimax-h3-video.json`](./workflows/01-nano-banana-pro-to-minimax-h3-video.json)** — Generates a 1K keyframe with `nano-banana-pro` (`$0.024`) and animates a 6s 768P clip with `MiniMax-H3` (`$0.037/s`, `$0.222` per 6s) using built-in auto-polling + automatic `$0` failed-job refunds.
-2. **[`workflows/02-gpt-6-3-astra-prompt-to-gpt-image-2-6-flare.json`](./workflows/02-gpt-6-3-astra-prompt-to-gpt-image-2-6-flare.json)** — Uses `gpt-6.3-astra` (`$1.80/$9.00` per 1M) to expand a product brief and renders a commercial product shot with `gpt-image-2.6-flare` (`$0.009/img`).
+1. **[`workflows/01-nano-banana-pro-to-minimax-h3-video.json`](https://github.com/modelpop-ai/n8n-nodes-modelpop/blob/main/workflows/01-nano-banana-pro-to-minimax-h3-video.json)** — Generates a 1K keyframe with `nano-banana-pro` (`$0.024`) and animates a 6s 768P clip with `MiniMax-H3` (`$0.037/s`, `$0.222` per 6s) using built-in auto-polling + automatic `$0` failed-job refunds.
+2. **[`workflows/02-gpt-6-3-astra-prompt-to-gpt-image-2-6-flare.json`](https://github.com/modelpop-ai/n8n-nodes-modelpop/blob/main/workflows/02-gpt-6-3-astra-prompt-to-gpt-image-2-6-flare.json)** — Uses `gpt-6.3-astra` (`$1.80/$9.00` per 1M) to expand a product brief and renders a commercial product shot with `gpt-image-2.6-flare` (`$0.009/img`).
 
 ## Installation (n8n Community Nodes or Self-Hosted)
 
@@ -53,7 +53,7 @@ npm test
 
 ## Credentials
 
-1. Create an API key at [modelpop.dev](https://modelpop.dev) (`$5` minimum prepaid USD, `$0/month` subscription, `0%` top-up fee, automatic `$0` refund on failed generations).
+1. Create an API key at [modelpop.dev](https://modelpop.dev) (`$5` minimum prepaid USD via Visa, Mastercard, AMEX, Apple Pay, Google Pay, or Alipay; `$0/month` subscription, `0%` top-up fee, automatic `$0` refund on failed generations).
 2. Add **ModelPop AI API** credentials in n8n:
    - **API Key:** `sk-...`
    - **Base URL:** `https://modelpop.dev/v1`
