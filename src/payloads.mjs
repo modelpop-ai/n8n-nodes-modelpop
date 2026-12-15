@@ -28,16 +28,21 @@ export function buildUnifiedVideoPayload({
   const img = String(imageUrl || '').trim()
 
   if (lower.startsWith('seedance-')) {
+    const ratio = img && (!aspectRatio || aspectRatio === 'auto') ? 'adaptive' : aspectRatio
+    const metadata = {
+      resolution: resLower,
+      ratio,
+    }
     const body = {
       model: m,
       prompt,
       seconds: String(duration),
-      metadata: {
-        resolution: resLower,
-        ratio: aspectRatio,
-      },
+      metadata,
     }
-    if (img) body.input_reference = img
+    if (img) {
+      body.input_reference = img
+      metadata.content = [{ type: 'image_url', image_url: { url: img }, role: 'first_frame' }]
+    }
     return body
   }
 
@@ -49,7 +54,7 @@ export function buildUnifiedVideoPayload({
       resolution: resLower,
       aspect_ratio: aspectRatio,
     }
-    if (img) body.input_reference = img
+    if (img) body.image = img
     return body
   }
 
@@ -60,6 +65,7 @@ export function buildUnifiedVideoPayload({
       duration: Number(duration),
       resolution: resUpper,
       ratio: aspectRatio,
+      metadata: { ratio: aspectRatio },
     }
     if (img) body.input_reference = img
     return body

@@ -1,0 +1,115 @@
+{
+  "name": "ModelPop AI — GPT-6.3 Astra Prompt Architect to GPT Image 2.6 Flare ($0.009/img)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "mp-trigger-02",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "mp-set-brief",
+              "name": "productBrief",
+              "value": "Matte ceramic pour-over coffee dripper on warm walnut wood counter, morning sunlight shadows, minimalist industrial design",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "mp-set-02",
+      "name": "Set Product Brief",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-6.3-astra",
+        "systemPrompt": "You are a commercial product photography prompt engineer. Expand the user brief into one crisp, photorealistic image generation prompt under 80 words. Output only the prompt text.",
+        "prompt": "={{ $json.productBrief }}"
+      },
+      "id": "mp-chat-02",
+      "name": "Expand Prompt (GPT-6.3 Astra — $1.80/$9.00)",
+      "type": "n8n-nodes-modelpop.modelPop",
+      "typeVersion": 1,
+      "position": [680, 300],
+      "credentials": {
+        "modelPopApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "ModelPop AI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "model": "gpt-image-2.6-flare",
+        "prompt": "={{ $json.choices?.[0]?.message?.content || $('Set Product Brief').item.json.productBrief }}",
+        "size": "1024x1024"
+      },
+      "id": "mp-image-02",
+      "name": "Generate Product Shot (GPT Image 2.6 Flare — $0.009)",
+      "type": "n8n-nodes-modelpop.modelPop",
+      "typeVersion": 1,
+      "position": [960, 300],
+      "credentials": {
+        "modelPopApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "ModelPop AI API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Product Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Product Brief": {
+      "main": [
+        [
+          {
+            "node": "Expand Prompt (GPT-6.3 Astra — $1.80/$9.00)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand Prompt (GPT-6.3 Astra — $1.80/$9.00)": {
+      "main": [
+        [
+          {
+            "node": "Generate Product Shot (GPT Image 2.6 Flare — $0.009)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    { "name": "ModelPop AI" },
+    { "name": "GPT-6.3 Astra" },
+    { "name": "GPT Image 2.6" }
+  ]
+}

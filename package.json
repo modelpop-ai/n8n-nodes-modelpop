@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-modelpop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Official n8n community node for ModelPop AI — unified multimodal Video (Alibaba HappyWan / Wan 4, Seedance 2.5, Wan 3.0, MiniMax H3, Grok 1.5), Image (GPT Image 2.6, NanoBanana Pro, Midjourney V8.2), and LLM APIs with automatic $0 failed-task refunds.",
   "keywords": [
     "n8n-community-node-package",
@@ -35,7 +35,8 @@
     "test": "node --test test/*.test.mjs"
   },
   "files": [
-    "dist"
+    "dist",
+    "workflows"
   ],
   "n8n": {
     "n8nNodesApiVersion": 1,

@@ -14,15 +14,22 @@ Official **n8n** community node for **[ModelPop AI](https://modelpop.dev)** — 
   - `grok-imagine-video-1.5`
   - *Dynamic string model ID — any newly launched ModelPop video model works Day-1 without waiting for a package update.*
 - **Image Generation (`POST /v1/images/generations`):**
-  - `nano-banana-3` (Google Flagship — 1K/2K `$0.019`, true native 4K `$0.024`, transparency & 14-ref edits)
-  - `gpt-image-2.6-flare` ($0.009/img) / `gpt-image-2.6-sunburst`
-  - `nano-banana-pro` / `nano-banana-2.1`
-  - `midjourney-imagine-v8.2` / `midjourney-imagine-v7` (No Discord required)
+  - `gpt-image-2.6-flare` (`$0.009` 1K/2K · `$0.012` 4K) / `gpt-image-2.6-sunburst` (`$0.012` / `$0.016`)
+  - `nano-banana-2.1` (`$0.018` 1K/2K · `$0.022` 4K) / `nano-banana-pro` (`$0.024` 1K · `$0.027` 2K · `$0.0295` 4K)
+  - `nano-banana-3` (`$0.019` 1K/2K · `$0.024` 4K, transparency & 14-ref edits)
+  - `midjourney-imagine-v8.2` / `midjourney-imagine-v7` / `midjourney-imagine` (No Discord required)
   - `Seedream5.5` / `Seedream5.0pro`
 - **Chat Completions (`POST /v1/chat/completions`):**
-  - `claude-opus-5`, `claude-sonnet-5`, `gpt-6.1-terra`, `gpt-6.2-astra`, `deepseek-v4.1-flash`, `gemini-4-argon`, `grok-4.7`
+  - `gpt-6.3-astra` (`$1.80/$9.00/$0.09` per 1M, `-77.5%`), `claude-opus-5-5`, `claude-sonnet-5-5`, `deepseek-v4.1-flash`, `gemini-4-argon`, `grok-4.7`
 
-All video model parameter schemas (`metadata.{resolution,ratio}` + `seconds` for Seedance, `aspect_ratio` for Grok, uppercase `720P`/`768P`/`2K` for Wan & MiniMax) are automatically normalized to match ModelPop's production decoders.
+All video model parameter schemas (`metadata.{resolution,ratio,content}` + `seconds` for Seedance, `aspect_ratio` + `image` for Grok 1.5, uppercase `720P`/`768P`/`2K` + `metadata.ratio` for MiniMax-H3 & Wan) are automatically normalized to match ModelPop's production decoders.
+
+## Ready-to-Import n8n Workflow Templates
+
+Import directly via **n8n → Workflows → Import from File** (or paste raw JSON from GitHub):
+
+1. **[`workflows/01-nano-banana-pro-to-minimax-h3-video.json`](./workflows/01-nano-banana-pro-to-minimax-h3-video.json)** — Generates a 1K keyframe with `nano-banana-pro` (`$0.024`) and animates a 6s 768P clip with `MiniMax-H3` (`$0.037/s`, `$0.222` per 6s) using built-in auto-polling + automatic `$0` failed-job refunds.
+2. **[`workflows/02-gpt-6-3-astra-prompt-to-gpt-image-2-6-flare.json`](./workflows/02-gpt-6-3-astra-prompt-to-gpt-image-2-6-flare.json)** — Uses `gpt-6.3-astra` (`$1.80/$9.00` per 1M) to expand a product brief and renders a commercial product shot with `gpt-image-2.6-flare` (`$0.009/img`).
 
 ## Installation (n8n Community Nodes or Self-Hosted)
 
@@ -46,7 +53,7 @@ npm test
 
 ## Credentials
 
-1. Create an API key at [modelpop.dev](https://modelpop.dev) (or request a **$2 developer evaluation key** in [GitHub Discussions](https://github.com/modelpop-ai/modelpop-examples/discussions/2)).
+1. Create an API key at [modelpop.dev](https://modelpop.dev) (`$5` minimum prepaid USD, `$0/month` subscription, `0%` top-up fee, automatic `$0` refund on failed generations).
 2. Add **ModelPop AI API** credentials in n8n:
    - **API Key:** `sk-...`
    - **Base URL:** `https://modelpop.dev/v1`
@@ -56,5 +63,6 @@ npm test
 - Live 30-Day Production Reliability & `$0` Refund Proof: https://modelpop.dev/api/public/reliability
 - Independent 90-Day Uptime Monitor: https://modelpop-ai.github.io/status/
 - Reproducible Multimodal API Benchmarks: https://modelpop-ai.github.io/benchmarks/
+- Official ComfyUI Custom Nodes: https://github.com/modelpop-ai/comfyui-modelpop
 - 1-Line `fal.subscribe()` & `replicate.run()` Drop-In Adapters: https://github.com/modelpop-ai/modelpop-examples
-- Official Glama-Verified MCP Server (`v1.1.0`): https://github.com/modelpop-ai/modelpop-mcp-server
+- Official Glama-Verified MCP Server (`v1.1.2`): https://github.com/modelpop-ai/modelpop-mcp-server

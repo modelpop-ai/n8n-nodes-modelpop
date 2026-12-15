@@ -12,7 +12,7 @@ test('normalizeBaseUrl appends /v1 cleanly', () => {
   assert.equal(normalizeBaseUrl('https://modelpop.dev/v1/'), 'https://modelpop.dev/v1')
 })
 
-test('seedance-2.5 uses seconds + metadata.{resolution,ratio} + input_reference', () => {
+test('seedance-2.5 uses seconds + metadata.{resolution,ratio,content} + input_reference', () => {
   const body = buildUnifiedVideoPayload({
     model: 'seedance-2.5',
     prompt: 'Ocean waves at sunrise',
@@ -22,25 +22,31 @@ test('seedance-2.5 uses seconds + metadata.{resolution,ratio} + input_reference'
     imageUrl: 'https://example.com/frame.png',
   })
   assert.equal(body.seconds, '5')
-  assert.deepEqual(body.metadata, { resolution: '720p', ratio: '16:9' })
+  assert.deepEqual(body.metadata, {
+    resolution: '720p',
+    ratio: '16:9',
+    content: [{ type: 'image_url', image_url: { url: 'https://example.com/frame.png' }, role: 'first_frame' }],
+  })
   assert.equal(body.input_reference, 'https://example.com/frame.png')
   assert.equal(body.resolution, undefined)
 })
 
-test('grok-imagine-video-1.5 uses aspect_ratio and lowercase resolution', () => {
+test('grok-imagine-video-1.5 uses aspect_ratio, lowercase resolution, and image for I2V', () => {
   const body = buildUnifiedVideoPayload({
     model: 'grok-imagine-video-1.5',
     prompt: 'Cyberpunk city flythrough',
     duration: 6,
     resolution: '720P',
     aspectRatio: '9:16',
+    imageUrl: 'https://example.com/start.png',
   })
   assert.equal(body.resolution, '720p')
   assert.equal(body.aspect_ratio, '9:16')
+  assert.equal(body.image, 'https://example.com/start.png')
   assert.equal(body.ratio, undefined)
 })
 
-test('MiniMax-H3 uses uppercase resolution and ratio', () => {
+test('MiniMax-H3 uses uppercase resolution, ratio, and metadata.ratio', () => {
   const body = buildUnifiedVideoPayload({
     model: 'MiniMax-H3',
     prompt: 'Product reveal shot',
@@ -50,6 +56,7 @@ test('MiniMax-H3 uses uppercase resolution and ratio', () => {
   })
   assert.equal(body.resolution, '2K')
   assert.equal(body.ratio, '16:9')
+  assert.deepEqual(body.metadata, { ratio: '16:9' })
 })
 
 test('happywan (Alibaba Wan 4) uses uppercase resolution, ratio, and first_frame', () => {

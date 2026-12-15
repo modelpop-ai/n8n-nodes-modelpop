@@ -25,13 +25,18 @@ function buildUnifiedVideoBody(params: {
   const img = (params.imageUrl || '').trim()
 
   if (lower.startsWith('seedance-')) {
+    const ratio = img && (!params.aspectRatio || params.aspectRatio === 'auto') ? 'adaptive' : params.aspectRatio
+    const metadata: Record<string, unknown> = { resolution: resLower, ratio }
     const body: Record<string, unknown> = {
       model: m,
       prompt: params.prompt,
       seconds: String(params.duration),
-      metadata: { resolution: resLower, ratio: params.aspectRatio },
+      metadata,
     }
-    if (img) body.input_reference = img
+    if (img) {
+      body.input_reference = img
+      metadata.content = [{ type: 'image_url', image_url: { url: img }, role: 'first_frame' }]
+    }
     return body
   }
   if (lower.startsWith('grok-imagine-video')) {
@@ -42,7 +47,7 @@ function buildUnifiedVideoBody(params: {
       resolution: resLower,
       aspect_ratio: params.aspectRatio,
     }
-    if (img) body.input_reference = img
+    if (img) body.image = img
     return body
   }
   if (lower.startsWith('minimax-h3')) {
@@ -52,6 +57,7 @@ function buildUnifiedVideoBody(params: {
       duration: params.duration,
       resolution: resUpper,
       ratio: params.aspectRatio,
+      metadata: { ratio: params.aspectRatio },
     }
     if (img) body.input_reference = img
     return body
@@ -111,7 +117,7 @@ export class ModelPop implements INodeType {
         default: 'seedance-2.5',
         required: true,
         description:
-          'Canonical ModelPop model ID (Video: happywan, seedance-2.5, wan3.0-video, MiniMax-H3, grok-imagine-video-1.5; Image: gpt-image-2.6-flare, nano-banana-pro, midjourney-imagine-v8.2; Chat: claude-sonnet-5-5, gpt-6.2-sol, deepseek-v4.1-flash, gemini-4-argon — supports any live model on /api/pricing)',
+          'Canonical ModelPop model ID (Video: happywan, seedance-2.5-flash, seedance-2.5-cn, wan3.0-video, MiniMax-H3, grok-imagine-video-1.5; Image: gpt-image-2.6-flare, nano-banana-pro, nano-banana-2.1, midjourney-imagine-v8.2; Chat: gpt-6.3-astra, claude-sonnet-5-5, deepseek-v4.1-flash, gemini-4-argon — supports any live model on /api/pricing)',
       },
       {
         displayName: 'Prompt',
@@ -211,7 +217,7 @@ export class ModelPop implements INodeType {
             })
             finalResult = polled
             const st = String(polled?.status || '').toLowerCase()
-            if (['completed', 'succeeded', 'failed', 'error', 'cancelled'].includes(st)) {
+            if (['completed', 'succeeded', 'success', 'done', 'failed', 'fail', 'failure', 'error', 'expired', 'cancelled', 'canceled'].includes(st)) {
               break
             }
           }

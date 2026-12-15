@@ -1,0 +1,125 @@
+{
+  "name": "ModelPop AI — Nano Banana Pro Keyframe to MiniMax-H3 Video ($0.024 + $0.037/s)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "mp-trigger-01",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "mp-set-concept",
+              "name": "imagePrompt",
+              "value": "Cinematic neon Tokyo rain street at dusk, wet asphalt reflections, 35mm anamorphic film still, ultra detailed",
+              "type": "string"
+            },
+            {
+              "id": "mp-set-motion",
+              "name": "videoPrompt",
+              "value": "Slow dolly-in camera movement through falling rain, glowing neon reflections rippling across puddles, gentle ambient rain and distant city traffic audio",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "mp-set-01",
+      "name": "Set Scene Prompts",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "model": "nano-banana-pro",
+        "prompt": "={{ $json.imagePrompt }}",
+        "size": "1024x1024"
+      },
+      "id": "mp-image-01",
+      "name": "Generate Keyframe (Nano Banana Pro)",
+      "type": "n8n-nodes-modelpop.modelPop",
+      "typeVersion": 1,
+      "position": [680, 300],
+      "credentials": {
+        "modelPopApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "ModelPop AI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "model": "MiniMax-H3",
+        "prompt": "={{ $('Set Scene Prompts').item.json.videoPrompt }}",
+        "duration": 6,
+        "resolution": "768P",
+        "aspectRatio": "16:9",
+        "imageUrl": "={{ $json.data?.[0]?.url || '' }}",
+        "waitForCompletion": true
+      },
+      "id": "mp-video-01",
+      "name": "Animate Video (MiniMax-H3 + Auto Poll)",
+      "type": "n8n-nodes-modelpop.modelPop",
+      "typeVersion": 1,
+      "position": [940, 300],
+      "credentials": {
+        "modelPopApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "ModelPop AI API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Scene Prompts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Scene Prompts": {
+      "main": [
+        [
+          {
+            "node": "Generate Keyframe (Nano Banana Pro)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Keyframe (Nano Banana Pro)": {
+      "main": [
+        [
+          {
+            "node": "Animate Video (MiniMax-H3 + Auto Poll)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    { "name": "ModelPop AI" },
+    { "name": "AI Video" },
+    { "name": "MiniMax-H3" }
+  ]
+}
