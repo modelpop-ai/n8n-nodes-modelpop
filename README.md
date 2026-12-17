@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/n8n-nodes-modelpop.svg)](https://www.npmjs.com/package/n8n-nodes-modelpop)
 
-Official **n8n** community node for **[ModelPop AI](https://modelpop.dev)** — unified multimodal AI API gateway for frontier **Video, Image, and LLM** models with transparent pay-as-you-go USD billing ($0 monthly fee) and automatic **$0 refunds on failed media tasks**.
+Official **n8n** community node for **[ModelPop AI](https://modelpop.dev)** — unified multimodal AI API gateway for frontier **Video, Image, and LLM** models with transparent pay-as-you-go USD billing ($0 monthly fee), native **`Idempotency-Key`** 24h retry protection on media POSTs, and automatic **$0 refunds on failed media tasks**.
 
 ## Supported Resources & Canonical Models
 
@@ -64,5 +64,6 @@ npm test
 - Independent 90-Day Uptime Monitor: https://modelpop-ai.github.io/status/
 - Reproducible Multimodal API Benchmarks: https://modelpop-ai.github.io/benchmarks/
 - Official ComfyUI Custom Nodes: https://github.com/modelpop-ai/comfyui-modelpop
+- Official Agent Skills (`npx skills add modelpop-ai/skills`): https://github.com/modelpop-ai/skills
 - 1-Line `fal.subscribe()` & `replicate.run()` Drop-In Adapters: https://github.com/modelpop-ai/modelpop-examples
 - Official Glama-Verified MCP Server (`v1.1.2`): https://github.com/modelpop-ai/modelpop-mcp-server
