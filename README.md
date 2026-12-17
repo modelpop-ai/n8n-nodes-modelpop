@@ -61,6 +61,7 @@ npm test
 
 ## Related Official Assets
 - Live Pricing & Catalog: https://modelpop.dev/pricing
+- 103 Verified Prompts & Model API Spec Hubs (`Accept: text/markdown`): https://modelpop.dev/prompts ([Magi-2](https://modelpop.dev/prompts/model/magi-2) · [HappyWan](https://modelpop.dev/prompts/model/happywan) · [Nano Banana](https://modelpop.dev/prompts/model/nano-banana) · [Seedance 2.5](https://modelpop.dev/prompts/model/seedance-2.5) · [MiniMax-H3](https://modelpop.dev/prompts/model/minimax-h3) · [GPT Image 2.6](https://modelpop.dev/prompts/model/gpt-image-2.6))
 - Live 30-Day Production Reliability & `$0` Refund Proof: https://modelpop.dev/api/public/reliability
 - Independent 90-Day Uptime Monitor: https://modelpop-ai.github.io/status/
 - Reproducible Multimodal API Benchmarks: https://modelpop-ai.github.io/benchmarks/
