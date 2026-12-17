@@ -1,5 +1,5 @@
 {
-  "name": "ModelPop AI — GPT-6.3 Astra Prompt Architect to GPT Image 2.6 Flare ($0.009/img)",
+  "name": "ModelPop AI — GPT-6.3 Astra Prompt Architect to GPT Image 2.6 Flare ($0.011/img)",
   "nodes": [
     {
       "parameters": {},
@@ -56,7 +56,7 @@
         "size": "1024x1024"
       },
       "id": "mp-image-02",
-      "name": "Generate Product Shot (GPT Image 2.6 Flare — $0.009)",
+      "name": "Generate Product Shot (GPT Image 2.6 Flare — $0.011)",
       "type": "n8n-nodes-modelpop.modelPop",
       "typeVersion": 1,
       "position": [960, 300],
@@ -95,7 +95,7 @@
       "main": [
         [
           {
-            "node": "Generate Product Shot (GPT Image 2.6 Flare — $0.009)",
+            "node": "Generate Product Shot (GPT Image 2.6 Flare — $0.011)",
             "type": "main",
             "index": 0
           }

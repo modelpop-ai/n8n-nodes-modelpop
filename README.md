@@ -7,14 +7,15 @@ Official **n8n** community node for **[ModelPop AI](https://modelpop.dev)** — 
 ## Supported Resources & Canonical Models
 
 - **Video Generation (`POST /v1/videos` + auto-polling):**
+  - `magi-2` (Sand AI — native 1080P audio-video, `4–30s`, up to 10 images / 5 videos / 5 audios, `$0.072/s`)
   - `happywan` (Alibaba Wan 4 — 2–45s clips, native audio `$0` extra, `$0.056/s` at 720P)
   - `seedance-2.5` / `seedance-2.5-cn` / `seedance-2.5-flash` / `seedance-2.0`
   - `wan3.0-video` / `wan3.0-video-prime`
-  - `MiniMax-H3` (`$0.037/s` 768P · `$0.049/s` 1080P · `$0.061/s` 2K) / `MiniMax-H3-Max`
+  - `MiniMax-H3` (`$0.037/s` 768P · `$0.049/s` 1080P · `$0.061/s` 2K, `4–30s`) / `MiniMax-H3-Max`
   - `grok-imagine-video-1.5`
   - *Dynamic string model ID — any newly launched ModelPop video model works Day-1 without waiting for a package update.*
 - **Image Generation (`POST /v1/images/generations`):**
-  - `gpt-image-2.6-flare` (`$0.009` 1K/2K · `$0.012` 4K) / `gpt-image-2.6-sunburst` (`$0.012` / `$0.016`)
+  - `gpt-image-2.6-flare` (`$0.011` 1K/2K · `$0.015` 4K) / `gpt-image-2.6-sunburst` (`$0.012` / `$0.016`)
   - `nano-banana-2.1` (`$0.018` 1K/2K · `$0.022` 4K) / `nano-banana-pro` (`$0.024` 1K · `$0.027` 2K · `$0.0295` 4K)
   - `nano-banana-3` (`$0.019` 1K/2K · `$0.024` 4K, transparency & 14-ref edits)
   - `midjourney-imagine-v8.2` / `midjourney-imagine-v7` / `midjourney-imagine` (No Discord required)
@@ -29,7 +30,7 @@ All video model parameter schemas (`metadata.{resolution,ratio,content}` + `seco
 Import directly via **n8n → Workflows → Import from File** (or paste raw JSON from GitHub):
 
 1. **[`workflows/01-nano-banana-pro-to-minimax-h3-video.json`](https://github.com/modelpop-ai/n8n-nodes-modelpop/blob/main/workflows/01-nano-banana-pro-to-minimax-h3-video.json)** — Generates a 1K keyframe with `nano-banana-pro` (`$0.024`) and animates a 6s 768P clip with `MiniMax-H3` (`$0.037/s`, `$0.222` per 6s) using built-in auto-polling + automatic `$0` failed-job refunds.
-2. **[`workflows/02-gpt-6-3-astra-prompt-to-gpt-image-2-6-flare.json`](https://github.com/modelpop-ai/n8n-nodes-modelpop/blob/main/workflows/02-gpt-6-3-astra-prompt-to-gpt-image-2-6-flare.json)** — Uses `gpt-6.3-astra` (`$1.80/$9.00` per 1M) to expand a product brief and renders a commercial product shot with `gpt-image-2.6-flare` (`$0.009/img`).
+2. **[`workflows/02-gpt-6-3-astra-prompt-to-gpt-image-2-6-flare.json`](https://github.com/modelpop-ai/n8n-nodes-modelpop/blob/main/workflows/02-gpt-6-3-astra-prompt-to-gpt-image-2-6-flare.json)** — Uses `gpt-6.3-astra` (`$1.80/$9.00` per 1M) to expand a product brief and renders a commercial product shot with `gpt-image-2.6-flare` (`$0.011/img`).
 
 ## Installation (n8n Community Nodes or Self-Hosted)
 
