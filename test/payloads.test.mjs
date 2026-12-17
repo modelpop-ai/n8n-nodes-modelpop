@@ -94,7 +94,9 @@ test('magi-2 (Sand AI) uses 1080P, integer 4-30s, generate_audio, and {url, role
   assert.deepEqual(body.images, [{ url: 'https://example.com/start.jpg', role: 'first_frame' }])
 
   assert.throws(() => buildUnifiedVideoPayload({ model: 'magi-2', prompt: 'x', duration: -1 }), /4 and 30/)
-  assert.throws(() => buildUnifiedVideoPayload({ model: 'magi-2', prompt: 'x', duration: 6, imageUrl: 'data:image/png;base64,AAA' }), /https:\/\//)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'magi-2', prompt: 'x', duration: 5.5 }), /integer duration/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'magi-2', prompt: 'x', duration: 6, imageUrl: 'DATA:image/png;base64,AAA' }), /https:\/\//)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'magi-2', prompt: 'x', duration: 6, imageUrl: 'http://example.com/start.jpg' }), /https:\/\//)
 })
 
 test('wan3.0-video uses uppercase resolution and images array', () => {

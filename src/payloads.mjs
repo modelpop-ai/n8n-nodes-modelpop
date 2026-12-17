@@ -29,14 +29,14 @@ export function buildUnifiedVideoPayload({
   const img = String(imageUrl || '').trim()
 
   if (lower === 'magi-2' || lower.startsWith('magi-')) {
-    const dur = Math.trunc(Number(duration))
-    if (!Number.isFinite(dur) || dur < 4 || dur > 30) {
+    const dur = Number(duration)
+    if (typeof duration === 'boolean' || !Number.isInteger(dur) || dur < 4 || dur > 30) {
       throw new Error(
-        `Sand AI Magi-2 (${m}) requires an integer duration between 4 and 30 seconds (got ${duration}; duration=-1 is not supported).`
+        `Sand AI Magi-2 (${m}) requires an integer duration between 4 and 30 seconds (got ${duration}; fractional durations and duration=-1 are not supported).`
       )
     }
-    if (img.startsWith('data:')) {
-      throw new Error('Sand AI Magi-2 requires public https:// image URLs (inline base64 data URIs are not accepted).')
+    if (img && !/^https:\/\//i.test(img)) {
+      throw new Error('Sand AI Magi-2 requires public https:// image URLs (inline base64 data URIs and non-HTTPS URLs are not accepted).')
     }
     const body = {
       model: m,

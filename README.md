@@ -11,7 +11,7 @@ Official **n8n** community node for **[ModelPop AI](https://modelpop.dev)** — 
   - `happywan` (Alibaba Wan 4 — 2–45s clips, native audio `$0` extra, `$0.056/s` at 720P)
   - `seedance-2.5` / `seedance-2.5-cn` / `seedance-2.5-flash` / `seedance-2.0`
   - `wan3.0-video` / `wan3.0-video-prime`
-  - `MiniMax-H3` (`$0.037/s` 768P · `$0.049/s` 1080P · `$0.061/s` 2K, `4–30s`) / `MiniMax-H3-Max`
+  - `MiniMax-H3` (`$0.037/s` 768P · `$0.049/s` 1080P · `$0.061/s` 2K, `4–15s` standard / up to `30s` fast tier) / `MiniMax-H3-Max`
   - `grok-imagine-video-1.5`
   - *Dynamic string model ID — any newly launched ModelPop video model works Day-1 without waiting for a package update.*
 - **Image Generation (`POST /v1/images/generations`):**
