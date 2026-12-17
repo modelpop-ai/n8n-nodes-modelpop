@@ -1,6 +1,7 @@
 /**
  * Backend-verified payload builders for ModelPop AI's unified endpoints.
  * Strictly aligned with ModelPop's production task plugin decoders:
+ * - sandai (magi-2): integer duration (4–30, no -1), 1080P, ratio, generate_audio, images: [{url, role}] (public https:// only)
  * - doubao (seedance-2.5*, seedance-2.0*): seconds, metadata.{resolution,ratio}, images[] / input_reference
  * - alibaba (happywan / Wan 4): duration (2–45 or -1), uppercase resolution (480P/720P/1080P), ratio, first_frame / reference_images
  * - alibaba (wan3.0-video*): duration, uppercase resolution (480P/720P/1080P), ratio, images[]
@@ -26,6 +27,29 @@ export function buildUnifiedVideoPayload({
   const resLower = String(resolution || '720p').trim().toLowerCase()
   const resUpper = resLower.toUpperCase()
   const img = String(imageUrl || '').trim()
+
+  if (lower === 'magi-2' || lower.startsWith('magi-')) {
+    const dur = Math.trunc(Number(duration))
+    if (!Number.isFinite(dur) || dur < 4 || dur > 30) {
+      throw new Error(
+        `Sand AI Magi-2 (${m}) requires an integer duration between 4 and 30 seconds (got ${duration}; duration=-1 is not supported).`
+      )
+    }
+    if (img.startsWith('data:')) {
+      throw new Error('Sand AI Magi-2 requires public https:// image URLs (inline base64 data URIs are not accepted).')
+    }
+    const body = {
+      model: m,
+      prompt,
+      duration: dur,
+      seconds: String(dur),
+      resolution: '1080P',
+      ratio: aspectRatio && aspectRatio !== 'auto' && aspectRatio !== 'adaptive' ? aspectRatio : '16:9',
+      generate_audio: true,
+    }
+    if (img) body.images = [{ url: img, role: 'first_frame' }]
+    return body
+  }
 
   if (lower.startsWith('seedance-')) {
     const ratio = img && (!aspectRatio || aspectRatio === 'auto') ? 'adaptive' : aspectRatio

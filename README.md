@@ -67,4 +67,4 @@ npm test
 - Official ComfyUI Custom Nodes: https://github.com/modelpop-ai/comfyui-modelpop
 - Official Agent Skills (`npx skills add modelpop-ai/skills`): https://github.com/modelpop-ai/skills
 - 1-Line `fal.subscribe()` & `replicate.run()` Drop-In Adapters: https://github.com/modelpop-ai/modelpop-examples
-- Official Glama-Verified MCP Server (`v1.1.2`): https://github.com/modelpop-ai/modelpop-mcp-server
+- Official Glama-Verified MCP Server (`https://modelpop.dev/mcp` remote + npm): https://github.com/modelpop-ai/modelpop-mcp-server

@@ -76,6 +76,27 @@ test('happywan (Alibaba Wan 4) uses uppercase resolution, ratio, and first_frame
   assert.equal(body.images, undefined)
 })
 
+test('magi-2 (Sand AI) uses 1080P, integer 4-30s, generate_audio, and {url, role} images', () => {
+  const body = buildUnifiedVideoPayload({
+    model: 'magi-2',
+    prompt: 'Rainy Tokyo neon street chef',
+    duration: 6,
+    resolution: '720p',
+    aspectRatio: '16:9',
+    imageUrl: 'https://example.com/start.jpg',
+  })
+  assert.equal(body.model, 'magi-2')
+  assert.equal(body.duration, 6)
+  assert.equal(body.seconds, '6')
+  assert.equal(body.resolution, '1080P')
+  assert.equal(body.ratio, '16:9')
+  assert.equal(body.generate_audio, true)
+  assert.deepEqual(body.images, [{ url: 'https://example.com/start.jpg', role: 'first_frame' }])
+
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'magi-2', prompt: 'x', duration: -1 }), /4 and 30/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'magi-2', prompt: 'x', duration: 6, imageUrl: 'data:image/png;base64,AAA' }), /https:\/\//)
+})
+
 test('wan3.0-video uses uppercase resolution and images array', () => {
   const body = buildUnifiedVideoPayload({
     model: 'wan3.0-video',

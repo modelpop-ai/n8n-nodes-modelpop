@@ -24,6 +24,28 @@ function buildUnifiedVideoBody(params: {
   const resUpper = resLower.toUpperCase()
   const img = (params.imageUrl || '').trim()
 
+  if (lower === 'magi-2' || lower.startsWith('magi-')) {
+    const dur = Math.trunc(Number(params.duration))
+    if (!Number.isFinite(dur) || dur < 4 || dur > 30) {
+      throw new Error(
+        `Sand AI Magi-2 (${m}) requires an integer duration between 4 and 30 seconds (got ${params.duration}; duration=-1 is not supported).`,
+      )
+    }
+    if (img.startsWith('data:')) {
+      throw new Error('Sand AI Magi-2 requires public https:// image URLs (inline base64 data URIs are not accepted).')
+    }
+    const body: Record<string, unknown> = {
+      model: m,
+      prompt: params.prompt,
+      duration: dur,
+      seconds: String(dur),
+      resolution: '1080P',
+      ratio: params.aspectRatio && params.aspectRatio !== 'auto' && params.aspectRatio !== 'adaptive' ? params.aspectRatio : '16:9',
+      generate_audio: true,
+    }
+    if (img) body.images = [{ url: img, role: 'first_frame' }]
+    return body
+  }
   if (lower.startsWith('seedance-')) {
     const ratio = img && (!params.aspectRatio || params.aspectRatio === 'auto') ? 'adaptive' : params.aspectRatio
     const metadata: Record<string, unknown> = { resolution: resLower, ratio }
@@ -92,7 +114,7 @@ export class ModelPop implements INodeType {
     version: 1,
     subtitle: '={{$parameter["resource"] + ": " + $parameter["model"]}}',
     description:
-      'Generate Videos (HappyWan / Wan 4, Seedance 2.5, Wan 3.0, MiniMax H3, Grok 1.5), Images (GPT Image 2.6, NanoBanana Pro, Midjourney V8.2), and LLM completions via ModelPop AI with automatic $0 failed-task refunds.',
+      'Generate Videos (Magi-2, HappyWan / Wan 4, Seedance 2.5, Wan 3.0, MiniMax H3, Grok 1.5), Images (GPT Image 2.6, NanoBanana 3/Pro, Midjourney V8.2), and LLM completions via ModelPop AI with automatic $0 failed-task refunds.',
     defaults: { name: 'ModelPop AI' },
     inputs: ['main'],
     outputs: ['main'],
@@ -117,7 +139,7 @@ export class ModelPop implements INodeType {
         default: 'seedance-2.5',
         required: true,
         description:
-          'Canonical ModelPop model ID (Video: happywan, seedance-2.5-flash, seedance-2.5-cn, wan3.0-video, MiniMax-H3, grok-imagine-video-1.5; Image: gpt-image-2.6-flare, nano-banana-pro, nano-banana-2.1, midjourney-imagine-v8.2; Chat: gpt-6.3-astra, claude-sonnet-5-5, deepseek-v4.1-flash, gemini-4-argon — supports any live model on /api/pricing)',
+          'Canonical ModelPop model ID (Video: magi-2, happywan, seedance-2.5-flash, seedance-2.5-cn, wan3.0-video, MiniMax-H3, grok-imagine-video-1.5; Image: gpt-image-2.6-flare, nano-banana-3, nano-banana-pro, nano-banana-2.1, midjourney-imagine-v8.2; Chat: gpt-6.3-astra, claude-sonnet-5-5, deepseek-v4.1-flash, gemini-4-argon — supports any live model on /api/pricing)',
       },
       {
         displayName: 'Prompt',
