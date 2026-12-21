@@ -6,7 +6,9 @@ Official **n8n** community node for **[ModelPop AI](https://modelpop.dev)** — 
 
 ## Supported Resources & Canonical Models
 
-- **Video Generation (`POST /v1/videos` + auto-polling):**
+- **Video Generation (`POST /v1/videos` + auto-polling + `Idempotency-Key`):**
+  - `seedance-2.6` (ByteDance flagship native 4K `$0.719/s` `-29%`, `720p $0.189/s`, `1080p $0.429/s`, `4–30s`, full Omni-Reference `videos`/`audios`; cost-optimized async queue ~5–15 min with automatic 21-min poll budget) & `seedance-2.6-flash` (`$0.119/$0.269/s`)
+  - `kling-4.5-preview` (Kling AI native `1080P`, `4–45s` continuous takes + stereo audio, `$0.149/s` `-24%–39%`; async queue ~5–15 min with automatic 21-min poll budget)
   - `magi-2` (Sand AI — native 1080P audio-video, `4–30s`, up to 10 images / 5 videos / 5 audios, `$0.072/s`)
   - `happywan` (Alibaba Wan 4 — 2–45s clips, native audio `$0` extra, `$0.056/s` at 720P)
   - `seedance-2.5` / `seedance-2.5-cn` / `seedance-2.5-flash` / `seedance-2.0`
@@ -65,7 +67,7 @@ npm test
 - Live 30-Day Production Reliability & `$0` Refund Proof: https://modelpop.dev/api/public/reliability
 - Independent 90-Day Uptime Monitor: https://modelpop-ai.github.io/status/
 - Reproducible Multimodal API Benchmarks: https://modelpop-ai.github.io/benchmarks/
-- Official ComfyUI Custom Nodes: https://github.com/modelpop-ai/comfyui-modelpop
+- Official ComfyUI Custom Nodes (**Registered in Official ComfyUI Manager — 1-click install!**): https://github.com/modelpop-ai/comfyui-modelpop
 - Official Agent Skills (`npx skills add modelpop-ai/skills`): https://github.com/modelpop-ai/skills
 - 1-Line `fal.subscribe()` & `replicate.run()` Drop-In Adapters: https://github.com/modelpop-ai/modelpop-examples
 - Official Glama-Verified MCP Server (`https://modelpop.dev/mcp` remote + npm): https://github.com/modelpop-ai/modelpop-mcp-server

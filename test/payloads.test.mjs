@@ -5,6 +5,7 @@ import {
   buildUnifiedVideoPayload,
   buildImagePayload,
   buildChatPayload,
+  getVideoPollingConfig,
 } from '../src/payloads.mjs'
 
 test('normalizeBaseUrl appends /v1 cleanly', () => {
@@ -97,6 +98,80 @@ test('magi-2 (Sand AI) uses 1080P, integer 4-30s, generate_audio, and {url, role
   assert.throws(() => buildUnifiedVideoPayload({ model: 'magi-2', prompt: 'x', duration: 5.5 }), /integer duration/)
   assert.throws(() => buildUnifiedVideoPayload({ model: 'magi-2', prompt: 'x', duration: 6, imageUrl: 'DATA:image/png;base64,AAA' }), /https:\/\//)
   assert.throws(() => buildUnifiedVideoPayload({ model: 'magi-2', prompt: 'x', duration: 6, imageUrl: 'http://example.com/start.jpg' }), /https:\/\//)
+})
+
+test('seedance-2.6 and 2.6-flash contracts, Omni-Ref videos/audios, polling config & guards', () => {
+  assert.deepEqual(getVideoPollingConfig('seedance-2.6'), { intervalMs: 10000, maxAttempts: 126 })
+  assert.deepEqual(getVideoPollingConfig('kling-4.5-preview'), { intervalMs: 10000, maxAttempts: 126 })
+  assert.deepEqual(getVideoPollingConfig('seedance-2.5'), { intervalMs: 4000, maxAttempts: 150 })
+
+  const body4k = buildUnifiedVideoPayload({
+    model: 'seedance-2.6',
+    prompt: 'Glass greenhouse at dawn @Video1',
+    duration: 6,
+    resolution: '4K',
+    aspectRatio: '16:9',
+    imageUrl: 'https://example.com/char.png',
+    videoUrls: 'https://example.com/v1.mp4\nhttps://example.com/v1.mp4',
+    audioUrls: 'https://example.com/a1.mp3',
+  })
+  assert.equal(body4k.resolution, '4k')
+  assert.equal(body4k.duration, 6)
+  assert.equal(body4k.seconds, '6')
+  assert.deepEqual(body4k.images, ['https://example.com/char.png'])
+  assert.deepEqual(body4k.videos, ['https://example.com/v1.mp4'])
+  assert.deepEqual(body4k.audios, ['https://example.com/a1.mp3'])
+  assert.equal(body4k.metadata, undefined)
+
+  const frames = buildUnifiedVideoPayload({
+    model: 'seedance-2.6-flash',
+    prompt: 'Smooth dusk transition',
+    duration: 5,
+    resolution: '1080P',
+    aspectRatio: '16:9',
+    imageUrl: 'https://example.com/start.png',
+    lastFrameUrl: 'https://example.com/end.png',
+  })
+  assert.equal(frames.first_frame, 'https://example.com/start.png')
+  assert.equal(frames.last_frame, 'https://example.com/end.png')
+  assert.equal(frames.images, undefined)
+
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'seedance-2.6-flash', prompt: 'x', duration: 5, resolution: '4k' }), /720p\/1080p/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'seedance-2.6', prompt: 'x', duration: -1 }), /4 and 30/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'seedance-2.6', prompt: 'x', duration: 5, lastFrameUrl: 'https://example.com/e.png' }), /first_frame/)
+  assert.throws(
+    () =>
+      buildUnifiedVideoPayload({
+        model: 'seedance-2.6',
+        prompt: 'x',
+        duration: 5,
+        imageUrl: 'https://example.com/s.png',
+        lastFrameUrl: 'https://example.com/e.png',
+        videoUrls: 'https://example.com/v.mp4',
+      }),
+    /mixing/
+  )
+})
+
+test('kling-4.5-preview contracts, 4-45s 1080P & pre-flight guards', () => {
+  const body = buildUnifiedVideoPayload({
+    model: 'kling-4.5-preview',
+    prompt: '45s continuous steadicam take',
+    duration: 45,
+    resolution: 'auto',
+    aspectRatio: '16:9',
+    imageUrl: 'https://example.com/start.png',
+    lastFrameUrl: 'https://example.com/end.png',
+  })
+  assert.equal(body.resolution, '1080P')
+  assert.equal(body.duration, 45)
+  assert.equal(body.start_image_url, 'https://example.com/start.png')
+  assert.equal(body.end_image_url, 'https://example.com/end.png')
+
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'kling-4.5-preview', prompt: 'x', duration: 5, resolution: '720p' }), /1080P/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'kling-4.5-preview', prompt: 'x', duration: 46 }), /4 and 45/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'kling-4.5-preview', prompt: 'a'.repeat(2501), duration: 5 }), /2500/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'kling-4.5-preview', prompt: 'x', duration: 5, videoUrls: 'https://example.com/v.mp4' }), /not supported/)
 })
 
 test('wan3.0-video uses uppercase resolution and images array', () => {

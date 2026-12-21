@@ -5,9 +5,36 @@ import type {
   INodeTypeDescription,
 } from 'n8n-workflow'
 
+function makeIdempotencyKey(prefix: string): string {
+  const g = globalThis as { crypto?: { randomUUID?: () => string } }
+  if (typeof g.crypto?.randomUUID === 'function') {
+    return `${prefix}-${g.crypto.randomUUID()}`
+  }
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+}
+
+const ASYNC_QUEUE_VIDEO_MODELS = new Set([
+  'seedance-2.6',
+  'seedance-2.6-flash',
+  'kling-4.5-preview',
+])
+
+function getVideoPollingConfig(model: string): { intervalMs: number; maxAttempts: number } {
+  const lower = String(model || '').trim().toLowerCase()
+  if (ASYNC_QUEUE_VIDEO_MODELS.has(lower) || lower.includes('kling-4.5') || lower.includes('kling4.5')) {
+    return { intervalMs: 10000, maxAttempts: 126 } // 21 min for 5-15 min async production queue
+  }
+  return { intervalMs: 4000, maxAttempts: 150 } // 10 min for standard fast video routes
+}
+
 function normalizeBaseUrl(rawUrl = 'https://modelpop.dev/v1'): string {
   const trimmed = String(rawUrl || 'https://modelpop.dev/v1').trim().replace(/\/+$/, '')
   return trimmed.endsWith('/v1') ? trimmed : `${trimmed}/v1`
+}
+
+function parseUrlList(raw?: string): string[] {
+  if (!raw) return []
+  return [...new Set(raw.split(/[\r\n,]+/).map((u) => u.trim()).filter(Boolean))]
 }
 
 function buildUnifiedVideoBody(params: {
@@ -17,12 +44,110 @@ function buildUnifiedVideoBody(params: {
   resolution: string
   aspectRatio: string
   imageUrl?: string
+  lastFrameUrl?: string
+  videoUrls?: string
+  audioUrls?: string
 }): Record<string, unknown> {
   const m = params.model.trim()
+  const cleanPrompt = params.prompt.trim()
   const lower = m.toLowerCase()
-  const resLower = params.resolution.trim().toLowerCase()
+  const resRaw = (params.resolution || '').trim()
+  const resLower = !resRaw || resRaw.toLowerCase() === 'auto' ? '720p' : resRaw.toLowerCase()
   const resUpper = resLower.toUpperCase()
   const img = (params.imageUrl || '').trim()
+  const lastImg = (params.lastFrameUrl || '').trim()
+  const videos = parseUrlList(params.videoUrls)
+  const audios = parseUrlList(params.audioUrls)
+
+  if (lower === 'seedance-2.6' || lower === 'seedance-2.6-flash') {
+    const isFlash = lower === 'seedance-2.6-flash'
+    const maxVids = isFlash ? 5 : 10
+    const maxAuds = isFlash ? 5 : 10
+    const dur = Number(params.duration)
+    if (!Number.isInteger(dur) || dur < 4 || dur > 30) {
+      throw new Error(
+        `${m} requires an integer duration between 4 and 30 seconds (got ${params.duration}; auto/-1 is not supported).`,
+      )
+    }
+    const normRes = !resRaw || resRaw.toLowerCase() === 'auto' ? '720p' : resLower
+    const allowedRes = isFlash ? ['720p', '1080p'] : ['720p', '1080p', '4k']
+    if (!allowedRes.includes(normRes)) {
+      throw new Error(`${m} supports ${allowedRes.join('/')} only (got ${params.resolution}).`)
+    }
+    if (lastImg && !img) {
+      throw new Error(`${m} requires Reference Image URL (first_frame) whenever Last Frame URL is provided.`)
+    }
+    if (lastImg && videos.length > 0) {
+      throw new Error(`${m} does not allow mixing first/last frame with reference video URLs.`)
+    }
+    for (const candidate of [img, lastImg, ...videos, ...audios]) {
+      if (candidate && !/^https:\/\//i.test(candidate)) {
+        throw new Error(`${m} requires public https:// media URLs (inline base64 data URIs and non-HTTPS URLs are not accepted).`)
+      }
+    }
+    if (videos.length > maxVids) {
+      throw new Error(`${m} supports at most ${maxVids} reference videos.`)
+    }
+    if (audios.length > maxAuds) {
+      throw new Error(`${m} supports at most ${maxAuds} reference audios.`)
+    }
+    const body: Record<string, unknown> = {
+      model: m,
+      prompt: cleanPrompt,
+      duration: dur,
+      seconds: String(dur),
+      resolution: normRes,
+    }
+    if (params.aspectRatio && params.aspectRatio.toLowerCase() !== 'auto') {
+      body.aspect_ratio = params.aspectRatio
+    }
+    if (lastImg) {
+      body.first_frame = img
+      body.last_frame = lastImg
+    } else if (img) {
+      body.images = [img]
+    }
+    if (videos.length > 0) body.videos = videos
+    if (audios.length > 0) body.audios = audios
+    return body
+  }
+
+  if (lower.includes('kling-4.5') || lower.includes('kling4.5')) {
+    if (cleanPrompt.length > 2500) {
+      throw new Error(`Kling 4.5 Preview (${m}) prompt must be at most 2500 characters (got ${cleanPrompt.length}).`)
+    }
+    const dur = Number(params.duration)
+    if (!Number.isInteger(dur) || dur < 4 || dur > 45) {
+      throw new Error(`Kling 4.5 Preview (${m}) requires an integer duration between 4 and 45 seconds (got ${params.duration}).`)
+    }
+    if (resRaw && resRaw.toLowerCase() !== 'auto' && resUpper !== '1080P') {
+      throw new Error(`Kling 4.5 Preview (${m}) supports 1080P resolution only (got ${params.resolution}).`)
+    }
+    if (videos.length > 0 || audios.length > 0) {
+      throw new Error('Kling 4.5 Preview supports text and start/end frame images only (reference audio/video is not supported).')
+    }
+    if (lastImg && !img) {
+      throw new Error('Kling 4.5 Preview requires Reference Image URL (start_image_url) whenever Last Frame URL is provided.')
+    }
+    for (const candidate of [img, lastImg]) {
+      if (candidate && !/^https:\/\//i.test(candidate)) {
+        throw new Error('Kling 4.5 Preview requires public https:// image URLs (inline base64 data URIs and non-HTTPS URLs are not accepted).')
+      }
+    }
+    const body: Record<string, unknown> = {
+      model: m,
+      prompt: cleanPrompt,
+      duration: dur,
+      seconds: String(dur),
+      resolution: '1080P',
+    }
+    if (params.aspectRatio && params.aspectRatio.toLowerCase() !== 'auto' && params.aspectRatio.toLowerCase() !== 'adaptive') {
+      body.aspect_ratio = params.aspectRatio
+    }
+    if (img) body.start_image_url = img
+    if (lastImg) body.end_image_url = lastImg
+    return body
+  }
 
   if (lower === 'magi-2' || lower.startsWith('magi-')) {
     const dur = Number(params.duration)
@@ -31,19 +156,32 @@ function buildUnifiedVideoBody(params: {
         `Sand AI Magi-2 (${m}) requires an integer duration between 4 and 30 seconds (got ${params.duration}; fractional durations and duration=-1 are not supported).`,
       )
     }
-    if (img && !/^https:\/\//i.test(img)) {
-      throw new Error('Sand AI Magi-2 requires public https:// image URLs (inline base64 data URIs and non-HTTPS URLs are not accepted).')
+    for (const candidate of [img, lastImg, ...videos, ...audios]) {
+      if (candidate && !/^https:\/\//i.test(candidate)) {
+        throw new Error('Sand AI Magi-2 requires public https:// media URLs (inline base64 data URIs and non-HTTPS URLs are not accepted).')
+      }
+    }
+    if (videos.length > 5) {
+      throw new Error('Sand AI Magi-2 supports at most 5 reference videos.')
+    }
+    if (audios.length > 5) {
+      throw new Error('Sand AI Magi-2 supports at most 5 reference audios.')
     }
     const body: Record<string, unknown> = {
       model: m,
-      prompt: params.prompt,
+      prompt: cleanPrompt,
       duration: dur,
       seconds: String(dur),
       resolution: '1080P',
       ratio: params.aspectRatio && params.aspectRatio !== 'auto' && params.aspectRatio !== 'adaptive' ? params.aspectRatio : '16:9',
       generate_audio: true,
     }
-    if (img) body.images = [{ url: img, role: 'first_frame' }]
+    const magiImgs: Array<{ url: string; role: string }> = []
+    if (img) magiImgs.push({ url: img, role: 'first_frame' })
+    if (lastImg) magiImgs.push({ url: lastImg, role: 'last_frame' })
+    if (magiImgs.length > 0) body.images = magiImgs
+    if (videos.length > 0) body.videos = videos
+    if (audios.length > 0) body.audios = audios
     return body
   }
   if (lower.startsWith('seedance-')) {
@@ -51,7 +189,7 @@ function buildUnifiedVideoBody(params: {
     const metadata: Record<string, unknown> = { resolution: resLower, ratio }
     const body: Record<string, unknown> = {
       model: m,
-      prompt: params.prompt,
+      prompt: cleanPrompt,
       seconds: String(params.duration),
       metadata,
     }
@@ -64,7 +202,7 @@ function buildUnifiedVideoBody(params: {
   if (lower.startsWith('grok-imagine-video')) {
     const body: Record<string, unknown> = {
       model: m,
-      prompt: params.prompt,
+      prompt: cleanPrompt,
       duration: params.duration,
       resolution: resLower,
       aspect_ratio: params.aspectRatio,
@@ -73,11 +211,12 @@ function buildUnifiedVideoBody(params: {
     return body
   }
   if (lower.startsWith('minimax-h3')) {
+    const minimaxRes = !resRaw || resRaw.toLowerCase() === 'auto' ? '768P' : resUpper
     const body: Record<string, unknown> = {
       model: m,
-      prompt: params.prompt,
+      prompt: cleanPrompt,
       duration: params.duration,
-      resolution: resUpper,
+      resolution: minimaxRes,
       ratio: params.aspectRatio,
       metadata: { ratio: params.aspectRatio },
     }
@@ -85,21 +224,24 @@ function buildUnifiedVideoBody(params: {
     return body
   }
   if (lower === 'happywan') {
+    const hwRes = !resRaw || resRaw.toLowerCase() === 'auto' ? '720P' : resUpper
     const body: Record<string, unknown> = {
       model: m,
-      prompt: params.prompt,
+      prompt: cleanPrompt,
       duration: params.duration,
-      resolution: resUpper,
+      resolution: hwRes,
       ratio: params.aspectRatio,
     }
     if (img) body.first_frame = img
+    if (lastImg) body.last_frame = lastImg
     return body
   }
+  const fallbackRes = !resRaw || resRaw.toLowerCase() === 'auto' ? '720P' : resUpper
   const body: Record<string, unknown> = {
     model: m,
-    prompt: params.prompt,
+    prompt: cleanPrompt,
     duration: params.duration,
-    resolution: resUpper,
+    resolution: fallbackRes,
     ratio: params.aspectRatio,
   }
   if (img) body.images = [img]
@@ -114,7 +256,7 @@ export class ModelPop implements INodeType {
     version: 1,
     subtitle: '={{$parameter["resource"] + ": " + $parameter["model"]}}',
     description:
-      'Generate Videos (Magi-2, HappyWan / Wan 4, Seedance 2.5, Wan 3.0, MiniMax H3, Grok 1.5), Images (GPT Image 2.6, NanoBanana 3/Pro, Midjourney V8.2), and LLM completions via ModelPop AI with automatic $0 failed-task refunds.',
+      'Generate Videos (Seedance 2.6 4K, Kling 4.5 Preview 45s 1080P, Magi-2, HappyWan / Wan 4, Seedance 2.5, Wan 3.0, MiniMax H3, Grok 1.5), Images (GPT Image 2.6, NanoBanana 3/Pro, Midjourney V8.2), and LLM completions via ModelPop AI with Idempotency-Key & automatic $0 failed-task refunds.',
     defaults: { name: 'ModelPop AI' },
     inputs: ['main'],
     outputs: ['main'],
@@ -136,10 +278,10 @@ export class ModelPop implements INodeType {
         displayName: 'Model',
         name: 'model',
         type: 'string',
-        default: 'seedance-2.5',
+        default: 'seedance-2.6',
         required: true,
         description:
-          'Canonical ModelPop model ID (Video: magi-2, happywan, seedance-2.5-flash, seedance-2.5-cn, wan3.0-video, MiniMax-H3, grok-imagine-video-1.5; Image: gpt-image-2.6-flare, nano-banana-3, nano-banana-pro, nano-banana-2.1, midjourney-imagine-v8.2; Chat: gpt-6.3-astra, claude-sonnet-5-5, deepseek-v4.1-flash, gemini-4-argon — supports any live model on /api/pricing)',
+          'Canonical ModelPop model ID (Video: seedance-2.6, seedance-2.6-flash, kling-4.5-preview, magi-2, happywan, seedance-2.5-flash, seedance-2.5-cn, wan3.0-video, MiniMax-H3, grok-imagine-video-1.5; Image: gpt-image-2.6-flare, nano-banana-3, nano-banana-pro, nano-banana-2.1, midjourney-imagine-v8.2; Chat: gpt-6.3-astra, claude-sonnet-5-5, deepseek-v4.1-flash, gemini-4-argon — supports any live model on /api/pricing)',
       },
       {
         displayName: 'Prompt',
@@ -160,9 +302,9 @@ export class ModelPop implements INodeType {
         displayName: 'Resolution',
         name: 'resolution',
         type: 'string',
-        default: '720p',
+        default: 'auto',
         displayOptions: { show: { resource: ['video'] } },
-        description: 'Resolution tier (e.g. 480p, 720p, 768P, 1080P, 2K)',
+        description: 'Resolution tier (auto picks model default: 1080P for Kling 4.5 / Magi-2, 720p for Seedance 2.6, 768P for MiniMax-H3; explicit: 480p, 720p, 768P, 1080P, 2K, 4k)',
       },
       {
         displayName: 'Aspect Ratio',
@@ -172,11 +314,35 @@ export class ModelPop implements INodeType {
         displayOptions: { show: { resource: ['video'] } },
       },
       {
-        displayName: 'Reference Image URL (Optional I2V)',
+        displayName: 'Reference Image URL (Optional I2V / Start Frame)',
         name: 'imageUrl',
         type: 'string',
         default: '',
         displayOptions: { show: { resource: ['video'] } },
+      },
+      {
+        displayName: 'Last Frame URL (Optional End Frame)',
+        name: 'lastFrameUrl',
+        type: 'string',
+        default: '',
+        displayOptions: { show: { resource: ['video'] } },
+        description: 'Public https:// end-frame URL for Seedance 2.6, Kling 4.5 Preview, Magi-2, or HappyWan',
+      },
+      {
+        displayName: 'Reference Video URLs (Optional Omni-Ref, Comma/Newline Separated)',
+        name: 'videoUrls',
+        type: 'string',
+        default: '',
+        displayOptions: { show: { resource: ['video'] } },
+        description: 'Public https:// reference videos for Seedance 2.6 (<=10), 2.6-Flash (<=5), or Magi-2 (<=5)',
+      },
+      {
+        displayName: 'Reference Audio URLs (Optional Omni-Ref, Comma/Newline Separated)',
+        name: 'audioUrls',
+        type: 'string',
+        default: '',
+        displayOptions: { show: { resource: ['video'] } },
+        description: 'Public https:// reference audios for Seedance 2.6 (<=10), 2.6-Flash (<=5), or Magi-2 (<=5)',
       },
       {
         displayName: 'Wait For Video Completion',
@@ -184,6 +350,7 @@ export class ModelPop implements INodeType {
         type: 'boolean',
         default: true,
         displayOptions: { show: { resource: ['video'] } },
+        description: 'Auto-polls up to 21 min for Seedance 2.6 / Kling 4.5 async queues (10 min for fast models)',
       },
       {
         displayName: 'Image Size',
@@ -217,31 +384,65 @@ export class ModelPop implements INodeType {
         const duration = this.getNodeParameter('duration', i) as number
         const resolution = this.getNodeParameter('resolution', i) as string
         const aspectRatio = this.getNodeParameter('aspectRatio', i) as string
-        const imageUrl = this.getNodeParameter('imageUrl', i) as string
+        const imageUrl = this.getNodeParameter('imageUrl', i, '') as string
+        const lastFrameUrl = this.getNodeParameter('lastFrameUrl', i, '') as string
+        const videoUrls = this.getNodeParameter('videoUrls', i, '') as string
+        const audioUrls = this.getNodeParameter('audioUrls', i, '') as string
         const waitForCompletion = this.getNodeParameter('waitForCompletion', i) as boolean
 
+        const idempotencyKey = makeIdempotencyKey('n8n-vid')
         const submitted = await this.helpers.httpRequestWithAuthentication.call(this, 'modelPopApi', {
           method: 'POST',
           url: `${baseUrl}/videos`,
-          body: buildUnifiedVideoBody({ model, prompt, duration, resolution, aspectRatio, imageUrl }),
+          headers: { 'Idempotency-Key': idempotencyKey },
+          body: buildUnifiedVideoBody({
+            model,
+            prompt,
+            duration,
+            resolution,
+            aspectRatio,
+            imageUrl,
+            lastFrameUrl,
+            videoUrls,
+            audioUrls,
+          }),
           json: true,
         })
 
         let finalResult = submitted
         const taskId = submitted?.id || submitted?.task_id
         if (waitForCompletion && taskId) {
-          for (let attempt = 0; attempt < 90; attempt++) {
-            await new Promise((resolve) => setTimeout(resolve, 4000))
-            const polled = await this.helpers.httpRequestWithAuthentication.call(this, 'modelPopApi', {
-              method: 'GET',
-              url: `${baseUrl}/videos/${encodeURIComponent(String(taskId))}`,
-              json: true,
-            })
-            finalResult = polled
-            const st = String(polled?.status || '').toLowerCase()
-            if (['completed', 'succeeded', 'success', 'done', 'failed', 'fail', 'failure', 'error', 'expired', 'cancelled', 'canceled'].includes(st)) {
-              break
+          const { intervalMs, maxAttempts } = getVideoPollingConfig(model)
+          let finished = false
+          let transientErrors = 0
+          for (let attempt = 0; attempt < maxAttempts; attempt++) {
+            await new Promise((resolve) => setTimeout(resolve, intervalMs))
+            try {
+              const polled = await this.helpers.httpRequestWithAuthentication.call(this, 'modelPopApi', {
+                method: 'GET',
+                url: `${baseUrl}/videos/${encodeURIComponent(String(taskId))}`,
+                json: true,
+              })
+              transientErrors = 0
+              finalResult = polled
+              const st = String(polled?.status || polled?.state || '').toLowerCase()
+              if (
+                ['completed', 'succeeded', 'success', 'done', 'failed', 'fail', 'failure', 'error', 'expired', 'cancelled', 'canceled'].includes(st)
+              ) {
+                finished = true
+                break
+              }
+            } catch (err) {
+              transientErrors += 1
+              if (transientErrors >= 10) {
+                throw err
+              }
             }
+          }
+          if (!finished) {
+            throw new Error(
+              `Timed out after ${Math.round((intervalMs * maxAttempts) / 1000)}s waiting for ModelPop video task ${taskId} (${model}). Query GET ${baseUrl}/videos/${encodeURIComponent(String(taskId))} to check final status.`,
+            )
           }
         }
         returnData.push({ json: finalResult })
@@ -250,6 +451,7 @@ export class ModelPop implements INodeType {
         const res = await this.helpers.httpRequestWithAuthentication.call(this, 'modelPopApi', {
           method: 'POST',
           url: `${baseUrl}/images/generations`,
+          headers: { 'Idempotency-Key': makeIdempotencyKey('n8n-img') },
           body: { model, prompt, size, n: 1 },
           json: true,
         })
