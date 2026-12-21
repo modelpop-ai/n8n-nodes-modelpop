@@ -56,7 +56,7 @@ npm test
 
 ## Credentials
 
-1. Create an API key at [modelpop.dev](https://modelpop.dev) (`$5` minimum prepaid USD via Visa, Mastercard, AMEX, Apple Pay, Google Pay, or Alipay; `$0/month` subscription, `0%` top-up fee, automatic `$0` refund on failed generations).
+1. Create an API key at [modelpop.dev](https://modelpop.dev) (`$5` minimum prepaid USD via Visa, Mastercard, AMEX, JCB, Apple Pay, Google Pay, Alipay, WeChat Pay & local wallets; `$0/month` subscription, `0%` top-up fee, automatic `$0` refund on failed generations).
 2. Add **ModelPop AI API** credentials in n8n:
    - **API Key:** `sk-...`
    - **Base URL:** `https://modelpop.dev/v1`
