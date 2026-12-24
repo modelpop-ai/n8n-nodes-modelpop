@@ -1,6 +1,6 @@
 /**
  * Backend-verified payload builders for ModelPop AI's unified endpoints.
- * Strictly aligned with ModelPop's production task plugin decoders & MCP v1.1.7:
+ * Strictly aligned with ModelPop's production task plugin decoders & MCP v1.1.10:
  * - seedance-2.6 / 2.6-flash: integer duration 4-30s (no -1), 720p/1080p(/4k flagship), mandatory stereo audio,
  *   public https:// first_frame/last_frame or images[], videos[], audios[] (5-15m async queue -> 21m timeout)
  * - kling-4.5-preview: integer duration 4-45s, 1080P only, prompt <= 2500 chars, mandatory stereo audio,
@@ -52,6 +52,7 @@ export function buildUnifiedVideoPayload({
   aspectRatio = '16:9',
   imageUrl = '',
   lastFrameUrl = '',
+  referenceImages = '',
   videoUrls = '',
   audioUrls = '',
   generateAudio = true,
@@ -64,6 +65,7 @@ export function buildUnifiedVideoPayload({
   const resUpper = resLower.toUpperCase()
   const img = String(imageUrl || '').trim()
   const lastImg = String(lastFrameUrl || '').trim()
+  const refImgs = parseUrlList(referenceImages)
   const videos = parseUrlList(videoUrls)
   const audios = parseUrlList(audioUrls)
 
@@ -80,10 +82,13 @@ export function buildUnifiedVideoPayload({
     if (lastImg && !img) {
       throw new Error(`Meta Muse Video 2.0 (${m}) requires imageUrl (first_frame) whenever lastFrameUrl is provided.`)
     }
-    for (const candidate of [img, lastImg, ...videos, ...audios]) {
+    for (const candidate of [img, lastImg, ...refImgs, ...videos, ...audios]) {
       if (candidate && !/^https:\/\//i.test(candidate)) {
         throw new Error(`Meta Muse Video 2.0 (${m}) requires public https:// media URLs (inline data: URIs and non-HTTPS URLs are not accepted).`)
       }
+    }
+    if (refImgs.length > 20) {
+      throw new Error(`Meta Muse Video 2.0 (${m}) supports at most 20 reference images.`)
     }
     if (videos.length > 5) {
       throw new Error(`Meta Muse Video 2.0 (${m}) supports at most 5 reference videos.`)
@@ -104,6 +109,7 @@ export function buildUnifiedVideoPayload({
     }
     if (img) body.first_frame = img
     if (lastImg) body.last_frame = lastImg
+    if (refImgs.length > 0) body.images = refImgs
     if (videos.length > 0) body.videos = videos
     if (audios.length > 0) body.audios = audios
     return body

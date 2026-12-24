@@ -46,6 +46,7 @@ function buildUnifiedVideoBody(params: {
   aspectRatio: string
   imageUrl?: string
   lastFrameUrl?: string
+  referenceImages?: string
   videoUrls?: string
   audioUrls?: string
   generateAudio?: boolean
@@ -58,6 +59,7 @@ function buildUnifiedVideoBody(params: {
   const resUpper = resLower.toUpperCase()
   const img = (params.imageUrl || '').trim()
   const lastImg = (params.lastFrameUrl || '').trim()
+  const refImgs = parseUrlList(params.referenceImages)
   const videos = parseUrlList(params.videoUrls)
   const audios = parseUrlList(params.audioUrls)
 
@@ -74,10 +76,13 @@ function buildUnifiedVideoBody(params: {
     if (lastImg && !img) {
       throw new Error(`Meta Muse Video 2.0 (${m}) requires Reference Image URL (first_frame) whenever Last Frame URL is provided.`)
     }
-    for (const candidate of [img, lastImg, ...videos, ...audios]) {
+    for (const candidate of [img, lastImg, ...refImgs, ...videos, ...audios]) {
       if (candidate && !/^https:\/\//i.test(candidate)) {
         throw new Error(`Meta Muse Video 2.0 (${m}) requires public https:// media URLs (inline base64 data URIs and non-HTTPS URLs are not accepted).`)
       }
+    }
+    if (refImgs.length > 20) {
+      throw new Error(`Meta Muse Video 2.0 (${m}) supports at most 20 reference images.`)
     }
     if (videos.length > 5) {
       throw new Error(`Meta Muse Video 2.0 (${m}) supports at most 5 reference videos.`)
@@ -98,6 +103,7 @@ function buildUnifiedVideoBody(params: {
     }
     if (img) body.first_frame = img
     if (lastImg) body.last_frame = lastImg
+    if (refImgs.length > 0) body.images = refImgs
     if (videos.length > 0) body.videos = videos
     if (audios.length > 0) body.audios = audios
     return body
@@ -300,7 +306,7 @@ export class ModelPop implements INodeType {
     version: 1,
     subtitle: '={{$parameter["resource"] + ": " + $parameter["model"]}}',
     description:
-      'Generate Videos (Seedance 2.6 4K, Kling 4.5 Preview 45s 1080P, Magi-2, HappyWan / Wan 4, Seedance 2.5, Wan 3.0, MiniMax H3, Grok 1.5), Images (GPT Image 2.6, NanoBanana 3/Pro, Midjourney V8.2), and LLM completions via ModelPop AI with Idempotency-Key & automatic $0 failed-task refunds.',
+      'Generate Videos (Meta Muse Video 2.0, Seedance 2.6 4K, Kling 4.5 Preview 45s 1080P, Magi-2, HappyWan / Wan 4, Seedance 2.5, Wan 3.0, MiniMax H3, Grok 1.5), Images (GPT Image 2.6, NanoBanana 3/Pro, Midjourney V8.2), and LLM completions (Claude Fable 5.2, Opus/Sonnet 5.6, GPT-6.3 Astra) via ModelPop AI with Idempotency-Key & automatic $0 failed-task refunds.',
     defaults: { name: 'ModelPop AI' },
     inputs: ['main'],
     outputs: ['main'],
@@ -348,7 +354,7 @@ export class ModelPop implements INodeType {
         type: 'string',
         default: 'auto',
         displayOptions: { show: { resource: ['video'] } },
-        description: 'Resolution tier (auto picks model default: 1080P for Kling 4.5 / Magi-2, 720p for Seedance 2.6, 768P for MiniMax-H3; explicit: 480p, 720p, 768P, 1080P, 2K, 4k)',
+        description: 'Resolution tier (auto picks model default: 720P for Meta Muse Video 2.0, 1080P for Kling 4.5 / Magi-2, 720p for Seedance 2.6, 768P for MiniMax-H3; explicit: 480p, 720p, 720P, 768P, 1080P, 2K, 4k)',
       },
       {
         displayName: 'Aspect Ratio',
@@ -370,7 +376,15 @@ export class ModelPop implements INodeType {
         type: 'string',
         default: '',
         displayOptions: { show: { resource: ['video'] } },
-        description: 'Public https:// end-frame URL for Seedance 2.6, Kling 4.5 Preview, Magi-2, or HappyWan',
+        description: 'Public https:// end-frame URL for Meta Muse Video 2.0, Seedance 2.6, Kling 4.5 Preview, Magi-2, or HappyWan',
+      },
+      {
+        displayName: 'Reference Image URLs (Optional Multi-Ref, Comma/Newline Separated)',
+        name: 'referenceImages',
+        type: 'string',
+        default: '',
+        displayOptions: { show: { resource: ['video'] } },
+        description: 'Public https:// reference image URLs for Meta Muse Video 2.0 (up to 20 at $0 extra)',
       },
       {
         displayName: 'Reference Video URLs (Optional Omni-Ref, Comma/Newline Separated)',
@@ -378,7 +392,7 @@ export class ModelPop implements INodeType {
         type: 'string',
         default: '',
         displayOptions: { show: { resource: ['video'] } },
-        description: 'Public https:// reference videos for Seedance 2.6 (<=10), 2.6-Flash (<=5), or Magi-2 (<=5)',
+        description: 'Public https:// reference videos for Meta Muse Video 2.0 (<=5, $0 extra), Seedance 2.6 (<=10), 2.6-Flash (<=5), or Magi-2 (<=5)',
       },
       {
         displayName: 'Reference Audio URLs (Optional Omni-Ref, Comma/Newline Separated)',
@@ -386,7 +400,15 @@ export class ModelPop implements INodeType {
         type: 'string',
         default: '',
         displayOptions: { show: { resource: ['video'] } },
-        description: 'Public https:// reference audios for Seedance 2.6 (<=10), 2.6-Flash (<=5), or Magi-2 (<=5)',
+        description: 'Public https:// reference audios for Meta Muse Video 2.0 (<=5, $0 extra), Seedance 2.6 (<=10), 2.6-Flash (<=5), or Magi-2 (<=5)',
+      },
+      {
+        displayName: 'Generate Native Audio',
+        name: 'generateAudio',
+        type: 'boolean',
+        default: true,
+        displayOptions: { show: { resource: ['video'] } },
+        description: 'Enable/disable synchronized native audio where toggleable (e.g. Meta Muse Video 2.0, Magi-2, HappyWan)',
       },
       {
         displayName: 'Wait For Video Completion',
@@ -394,7 +416,7 @@ export class ModelPop implements INodeType {
         type: 'boolean',
         default: true,
         displayOptions: { show: { resource: ['video'] } },
-        description: 'Auto-polls up to 21 min for Seedance 2.6 / Kling 4.5 async queues (10 min for fast models)',
+        description: 'Auto-polls up to 21 min for Meta Muse Video 2.0 / Seedance 2.6 / Kling 4.5 async queues (10 min for fast models)',
       },
       {
         displayName: 'Image Size',
@@ -430,8 +452,10 @@ export class ModelPop implements INodeType {
         const aspectRatio = this.getNodeParameter('aspectRatio', i) as string
         const imageUrl = this.getNodeParameter('imageUrl', i, '') as string
         const lastFrameUrl = this.getNodeParameter('lastFrameUrl', i, '') as string
+        const referenceImages = this.getNodeParameter('referenceImages', i, '') as string
         const videoUrls = this.getNodeParameter('videoUrls', i, '') as string
         const audioUrls = this.getNodeParameter('audioUrls', i, '') as string
+        const generateAudio = this.getNodeParameter('generateAudio', i, true) as boolean
         const waitForCompletion = this.getNodeParameter('waitForCompletion', i) as boolean
 
         const idempotencyKey = makeIdempotencyKey('n8n-vid')
@@ -447,8 +471,10 @@ export class ModelPop implements INodeType {
             aspectRatio,
             imageUrl,
             lastFrameUrl,
+            referenceImages,
             videoUrls,
             audioUrls,
+            generateAudio,
           }),
           json: true,
         })

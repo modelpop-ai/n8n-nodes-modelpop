@@ -7,10 +7,11 @@ Official **n8n** community node for **[ModelPop AI](https://modelpop.dev)** — 
 ## Supported Resources & Canonical Models
 
 - **Video Generation (`POST /v1/videos` + auto-polling + `Idempotency-Key`):**
-  - `seedance-2.6` (ByteDance flagship native 4K `$0.719/s` `-29%`, `720p $0.189/s`, `1080p $0.429/s`, `4–30s`, full Omni-Reference `videos`/`audios`; cost-optimized async queue ~5–15 min with automatic 21-min poll budget) & `seedance-2.6-flash` (`$0.119/$0.269/s`)
-  - `kling-4.5-preview` (Kling AI native `1080P`, `4–45s` continuous takes + stereo audio, `$0.149/s` `-24%–39%`; async queue ~5–15 min with automatic 21-min poll budget)
+  - `muse-video-2` (Meta Muse Video 2.0 — native `720P`, `4–30s`, toggleable native audio via `generateAudio`, up to **20 reference images / 5 videos / 5 audios at `$0` extra surcharge**, flat **`$0.032/s`** `-60%` vs Meta official / `-20%` vs fal.ai; Day-1 async queue `~2–6 min` with automatic 21-min poll budget)
+  - `seedance-2.6` (ByteDance flagship native 4K `$0.719/s` `-29%`, `720p $0.189/s`, `1080p $0.429/s`, `4–30s`, 3-tier redundancy, full Omni-Reference `videos`/`audios`; automatic 21-min poll budget) & `seedance-2.6-flash` (`$0.119/$0.269/s`)
+  - `kling-4.5-preview` (Kling AI native `1080P`, `4–45s` continuous takes + stereo audio, `$0.149/s` `-24%–39%`, 2-tier redundancy; automatic 21-min poll budget)
   - `magi-2` (Sand AI — native 1080P audio-video, `4–30s`, up to 10 images / 5 videos / 5 audios, `$0.072/s`)
-  - `happywan` (Alibaba Wan 4 — 2–45s clips, native audio `$0` extra, `$0.056/s` at 720P)
+  - `happywan` (Alibaba Wan 4 — 2–45s clips, native audio `$0` extra, up to 50 ref images / 70 total ref assets, `$0.056/s` at 720P)
   - `seedance-2.5` / `seedance-2.5-cn` / `seedance-2.5-flash` / `seedance-2.0`
   - `wan3.0-video` / `wan3.0-video-prime`
   - `MiniMax-H3` (`$0.037/s` 768P · `$0.049/s` 1080P · `$0.061/s` 2K, `4–15s` standard / up to `30s` fast tier) / `MiniMax-H3-Max`
@@ -23,7 +24,7 @@ Official **n8n** community node for **[ModelPop AI](https://modelpop.dev)** — 
   - `midjourney-imagine-v8.2` / `midjourney-imagine-v7` / `midjourney-imagine` (No Discord required)
   - `Seedream5.5` / `Seedream5.0pro`
 - **Chat Completions (`POST /v1/chat/completions`):**
-  - `gpt-6.3-astra` (`$1.80/$9.00/$0.09` per 1M, `-77.5%`), `claude-opus-5-5`, `claude-sonnet-5-5`, `deepseek-v4.1-flash`, `gemini-4-argon`, `grok-4.7`
+  - `claude-fable-5-2` (`$2.48/$12.40` per 1M, `-69%`), `claude-opus-5-6` (`$1.25/$6.25`, `-69%`), `claude-sonnet-5-6` (`$0.62/$3.10`, `-69%`), `gpt-6.3-astra` (`$1.80/$9.00/$0.09` per 1M, `-77.5%`), `claude-opus-5-5`, `claude-sonnet-5-5`, `deepseek-v4.1-flash`, `gemini-4-argon`, `grok-4.7`
 
 All video model parameter schemas (`metadata.{resolution,ratio,content}` + `seconds` for Seedance, `aspect_ratio` + `image` for Grok 1.5, uppercase `720P`/`768P`/`2K` + `metadata.ratio` for MiniMax-H3 & Wan) are automatically normalized to match ModelPop's production decoders.
 
@@ -56,18 +57,18 @@ npm test
 
 ## Credentials
 
-1. Create an API key at [modelpop.dev](https://modelpop.dev) (`$5` minimum prepaid USD via Visa, Mastercard, AMEX, JCB, Apple Pay, Google Pay, Alipay, WeChat Pay & local wallets; `$0/month` subscription, `0%` top-up fee, automatic `$0` refund on failed generations).
+1. Create an API key at [modelpop.dev](https://modelpop.dev) (`$5` minimum prepaid USD via Waffo Pancake MoR — Visa, Mastercard, AMEX, JCB, Apple Pay, Google Pay, Alipay, WeChat Pay & 18 global/local wallets; `$0/month` subscription, `0%` top-up fee, automatic `$0` refund on failed generations; consumed API credits are non-refundable while remaining unused prepaid balance is refundable within 14 calendar days).
 2. Add **ModelPop AI API** credentials in n8n:
    - **API Key:** `sk-...`
    - **Base URL:** `https://modelpop.dev/v1`
 
 ## Related Official Assets
-- Live Pricing & Catalog: https://modelpop.dev/pricing
-- 103 Verified Prompts & Model API Spec Hubs (`Accept: text/markdown`): https://modelpop.dev/prompts ([Magi-2](https://modelpop.dev/prompts/model/magi-2) · [HappyWan](https://modelpop.dev/prompts/model/happywan) · [Nano Banana](https://modelpop.dev/prompts/model/nano-banana) · [Seedance 2.5](https://modelpop.dev/prompts/model/seedance-2.5) · [MiniMax-H3](https://modelpop.dev/prompts/model/minimax-h3) · [GPT Image 2.6](https://modelpop.dev/prompts/model/gpt-image-2.6))
+- Live Pricing & 12 Provider Hubs: https://modelpop.dev/pricing · https://modelpop.dev/providers ([Meta Muse Video 2.0](https://modelpop.dev/providers/meta)) · [Web AI Studio](https://modelpop.dev/studio)
+- 109 Verified Prompts & 13 Model API Spec Hubs (`Accept: text/markdown`): https://modelpop.dev/prompts ([Seedance 2.6](https://modelpop.dev/prompts/model/seedance-2.6) · [Kling 4.5](https://modelpop.dev/prompts/model/kling-4.5) · [Magi-2](https://modelpop.dev/prompts/model/magi-2) · [HappyWan](https://modelpop.dev/prompts/model/happywan) · [Nano Banana](https://modelpop.dev/prompts/model/nano-banana) · [Seedance 2.5](https://modelpop.dev/prompts/model/seedance-2.5) · [MiniMax-H3](https://modelpop.dev/prompts/model/minimax-h3) · [GPT Image 2.6](https://modelpop.dev/prompts/model/gpt-image-2.6))
 - Live 30-Day Production Reliability & `$0` Refund Proof: https://modelpop.dev/api/public/reliability
 - Independent 90-Day Uptime Monitor: https://modelpop-ai.github.io/status/
 - Reproducible Multimodal API Benchmarks: https://modelpop-ai.github.io/benchmarks/
-- Official ComfyUI Custom Nodes (**Registered in Official ComfyUI Manager — 1-click install!**): https://github.com/modelpop-ai/comfyui-modelpop
-- Official Agent Skills (`npx skills add modelpop-ai/skills`): https://github.com/modelpop-ai/skills
+- Official ComfyUI Custom Nodes (`v1.0.3` · **Registered in Official ComfyUI Manager — 1-click install!**): https://github.com/modelpop-ai/comfyui-modelpop
+- Official Agent Skills (`v1.2.3` · `npx skills add modelpop-ai/skills` · [skills-hub.ai Security Grade A 100/100](https://skills-hub.ai/skills/modelpop-api)): https://github.com/modelpop-ai/skills
 - 1-Line `fal.subscribe()` & `replicate.run()` Drop-In Adapters: https://github.com/modelpop-ai/modelpop-examples
-- Official Glama-Verified MCP Server (`https://modelpop.dev/mcp` remote + npm): https://github.com/modelpop-ai/modelpop-mcp-server
+- Official MCP Server (`v1.1.10` · `https://modelpop.dev/mcp` remote + npm · mcptry `100/100` #1): https://github.com/modelpop-ai/modelpop-mcp-server
