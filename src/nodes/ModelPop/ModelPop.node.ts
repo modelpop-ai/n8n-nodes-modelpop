@@ -14,6 +14,7 @@ function makeIdempotencyKey(prefix: string): string {
 }
 
 const ASYNC_QUEUE_VIDEO_MODELS = new Set([
+  'muse-video-2',
   'seedance-2.6',
   'seedance-2.6-flash',
   'kling-4.5-preview',
@@ -47,6 +48,7 @@ function buildUnifiedVideoBody(params: {
   lastFrameUrl?: string
   videoUrls?: string
   audioUrls?: string
+  generateAudio?: boolean
 }): Record<string, unknown> {
   const m = params.model.trim()
   const cleanPrompt = params.prompt.trim()
@@ -58,6 +60,48 @@ function buildUnifiedVideoBody(params: {
   const lastImg = (params.lastFrameUrl || '').trim()
   const videos = parseUrlList(params.videoUrls)
   const audios = parseUrlList(params.audioUrls)
+
+  if (lower.includes('muse-video-2')) {
+    const dur = Number(params.duration)
+    if (!Number.isInteger(dur) || dur < 4 || dur > 30) {
+      throw new Error(
+        `Meta Muse Video 2.0 (${m}) requires an integer duration between 4 and 30 seconds (got ${params.duration}; auto/-1 is not supported).`,
+      )
+    }
+    if (resRaw && resRaw.toLowerCase() !== 'auto' && resUpper !== '720P') {
+      throw new Error(`Meta Muse Video 2.0 (${m}) supports 720P resolution only (got ${params.resolution}).`)
+    }
+    if (lastImg && !img) {
+      throw new Error(`Meta Muse Video 2.0 (${m}) requires Reference Image URL (first_frame) whenever Last Frame URL is provided.`)
+    }
+    for (const candidate of [img, lastImg, ...videos, ...audios]) {
+      if (candidate && !/^https:\/\//i.test(candidate)) {
+        throw new Error(`Meta Muse Video 2.0 (${m}) requires public https:// media URLs (inline base64 data URIs and non-HTTPS URLs are not accepted).`)
+      }
+    }
+    if (videos.length > 5) {
+      throw new Error(`Meta Muse Video 2.0 (${m}) supports at most 5 reference videos.`)
+    }
+    if (audios.length > 5) {
+      throw new Error(`Meta Muse Video 2.0 (${m}) supports at most 5 reference audios.`)
+    }
+    const body: Record<string, unknown> = {
+      model: m,
+      prompt: cleanPrompt,
+      duration: dur,
+      seconds: String(dur),
+      resolution: '720P',
+      generate_audio: params.generateAudio !== false,
+    }
+    if (params.aspectRatio && params.aspectRatio.toLowerCase() !== 'auto') {
+      body.aspect_ratio = params.aspectRatio
+    }
+    if (img) body.first_frame = img
+    if (lastImg) body.last_frame = lastImg
+    if (videos.length > 0) body.videos = videos
+    if (audios.length > 0) body.audios = audios
+    return body
+  }
 
   if (lower === 'seedance-2.6' || lower === 'seedance-2.6-flash') {
     const isFlash = lower === 'seedance-2.6-flash'
@@ -281,7 +325,7 @@ export class ModelPop implements INodeType {
         default: 'seedance-2.6',
         required: true,
         description:
-          'Canonical ModelPop model ID (Video: seedance-2.6, seedance-2.6-flash, kling-4.5-preview, magi-2, happywan, seedance-2.5-flash, seedance-2.5-cn, wan3.0-video, MiniMax-H3, grok-imagine-video-1.5; Image: gpt-image-2.6-flare, nano-banana-3, nano-banana-pro, nano-banana-2.1, midjourney-imagine-v8.2; Chat: gpt-6.3-astra, claude-sonnet-5-5, deepseek-v4.1-flash, gemini-4-argon — supports any live model on /api/pricing)',
+          'Canonical ModelPop model ID (Video: muse-video-2, seedance-2.6, seedance-2.6-flash, kling-4.5-preview, magi-2, happywan, seedance-2.5-flash, seedance-2.5-cn, wan3.0-video, MiniMax-H3, grok-imagine-video-1.5; Image: gpt-image-2.6-flare, nano-banana-3, nano-banana-pro, nano-banana-2.1, midjourney-imagine-v8.2; Chat: claude-fable-5-2, claude-opus-5-6, claude-sonnet-5-6, gpt-6.3-astra, deepseek-v4.1-flash, gemini-4-argon — supports any live model on /api/pricing)',
       },
       {
         displayName: 'Prompt',

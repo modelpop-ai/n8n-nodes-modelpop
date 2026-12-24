@@ -14,6 +14,7 @@
  */
 
 export const ASYNC_QUEUE_VIDEO_MODELS = new Set([
+  'muse-video-2',
   'seedance-2.6',
   'seedance-2.6-flash',
   'kling-4.5-preview',
@@ -53,6 +54,7 @@ export function buildUnifiedVideoPayload({
   lastFrameUrl = '',
   videoUrls = '',
   audioUrls = '',
+  generateAudio = true,
 }) {
   const m = String(model || '').trim()
   const cleanPrompt = String(prompt || '').trim()
@@ -64,6 +66,48 @@ export function buildUnifiedVideoPayload({
   const lastImg = String(lastFrameUrl || '').trim()
   const videos = parseUrlList(videoUrls)
   const audios = parseUrlList(audioUrls)
+
+  if (lower.includes('muse-video-2')) {
+    const dur = Number(duration)
+    if (typeof duration === 'boolean' || !Number.isInteger(dur) || dur < 4 || dur > 30) {
+      throw new Error(
+        `Meta Muse Video 2.0 (${m}) requires an integer duration between 4 and 30 seconds (got ${duration}; auto/-1 is not supported).`
+      )
+    }
+    if (resRaw && resRaw.toLowerCase() !== 'auto' && resUpper !== '720P') {
+      throw new Error(`Meta Muse Video 2.0 (${m}) supports 720P resolution only (got ${resolution}).`)
+    }
+    if (lastImg && !img) {
+      throw new Error(`Meta Muse Video 2.0 (${m}) requires imageUrl (first_frame) whenever lastFrameUrl is provided.`)
+    }
+    for (const candidate of [img, lastImg, ...videos, ...audios]) {
+      if (candidate && !/^https:\/\//i.test(candidate)) {
+        throw new Error(`Meta Muse Video 2.0 (${m}) requires public https:// media URLs (inline data: URIs and non-HTTPS URLs are not accepted).`)
+      }
+    }
+    if (videos.length > 5) {
+      throw new Error(`Meta Muse Video 2.0 (${m}) supports at most 5 reference videos.`)
+    }
+    if (audios.length > 5) {
+      throw new Error(`Meta Muse Video 2.0 (${m}) supports at most 5 reference audios.`)
+    }
+    const body = {
+      model: m,
+      prompt: cleanPrompt,
+      duration: dur,
+      seconds: String(dur),
+      resolution: '720P',
+      generate_audio: Boolean(generateAudio),
+    }
+    if (aspectRatio && aspectRatio.toLowerCase() !== 'auto') {
+      body.aspect_ratio = aspectRatio
+    }
+    if (img) body.first_frame = img
+    if (lastImg) body.last_frame = lastImg
+    if (videos.length > 0) body.videos = videos
+    if (audios.length > 0) body.audios = audios
+    return body
+  }
 
   if (lower === 'seedance-2.6' || lower === 'seedance-2.6-flash') {
     const isFlash = lower === 'seedance-2.6-flash'

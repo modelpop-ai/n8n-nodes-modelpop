@@ -196,3 +196,39 @@ test('image and chat payload builders preserve canonical model IDs', () => {
   assert.equal(chat.messages.length, 2)
   assert.equal(chat.messages[0].role, 'system')
 })
+
+test('muse-video-2 enforces 720P, 4-30s int, https:// media, first/last frame, videos/audios & 21m polling', () => {
+  const pollCfg = getVideoPollingConfig('muse-video-2')
+  assert.equal(pollCfg.maxAttempts, 126)
+
+  const body = buildUnifiedVideoPayload({
+    model: 'muse-video-2',
+    prompt: 'Coastal sunrise tracking shot',
+    duration: 8,
+    resolution: 'auto',
+    aspectRatio: '16:9',
+    imageUrl: 'https://example.com/start.png',
+    lastFrameUrl: 'https://example.com/end.png',
+    videoUrls: 'https://example.com/ref.mp4',
+    audioUrls: 'https://example.com/bgm.mp3',
+    generateAudio: true,
+  })
+  assert.deepEqual(body, {
+    model: 'muse-video-2',
+    prompt: 'Coastal sunrise tracking shot',
+    duration: 8,
+    seconds: '8',
+    resolution: '720P',
+    generate_audio: true,
+    aspect_ratio: '16:9',
+    first_frame: 'https://example.com/start.png',
+    last_frame: 'https://example.com/end.png',
+    videos: ['https://example.com/ref.mp4'],
+    audios: ['https://example.com/bgm.mp3'],
+  })
+
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'muse-video-2', prompt: 'x', duration: -1 }), /4 and 30/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'muse-video-2', prompt: 'x', duration: 5, resolution: '1080P' }), /720P/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'muse-video-2', prompt: 'x', duration: 5, lastFrameUrl: 'https://example.com/e.png' }), /first_frame/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'muse-video-2', prompt: 'x', duration: 5, videoUrls: 'http://example.com/v.mp4' }), /https:\/\//)
+})

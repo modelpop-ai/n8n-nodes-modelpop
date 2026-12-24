@@ -1,11 +1,12 @@
 {
   "name": "n8n-nodes-modelpop",
-  "version": "1.0.4",
-  "description": "Official n8n community node for ModelPop AI — unified multimodal Video (Seedance 2.6 4K, Kling 4.5 Preview 45s 1080P, Sand AI Magi-2, Alibaba HappyWan / Wan 4, Seedance 2.5, Wan 3.0, MiniMax H3, Grok 1.5), Image (GPT Image 2.6, NanoBanana 3/Pro, Midjourney V8.2), and LLM APIs with Idempotency-Key & automatic $0 failed-task refunds.",
+  "version": "1.0.5",
+  "description": "Official n8n community node for ModelPop AI — unified multimodal Video (Meta Muse Video 2.0, Seedance 2.6 4K, Kling 4.5 Preview 45s 1080P, Sand AI Magi-2, Alibaba HappyWan / Wan 4, Seedance 2.5, Wan 3.0, MiniMax H3, Grok 1.5), Image (GPT Image 2.6, NanoBanana 3/Pro, Midjourney V8.2), and LLM APIs (Claude Fable 5.2, Opus/Sonnet 5.6, GPT-6.3 Astra) with Idempotency-Key & automatic $0 failed-task refunds.",
   "keywords": [
     "n8n-community-node-package",
     "n8n",
     "modelpop",
+    "muse-video-2",
     "seedance-2.6",
     "kling-4.5",
     "magi-2",
