@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/n8n-nodes-modelpop.svg)](https://www.npmjs.com/package/n8n-nodes-modelpop)
 
-Official **n8n** community node for **[ModelPop AI](https://modelpop.dev)** — unified multimodal AI API gateway for frontier **Video, Image, and LLM** models with transparent pay-as-you-go USD billing ($0 monthly fee), native **`Idempotency-Key`** 24h retry protection on media POSTs, and automatic **$0 refunds on failed media tasks**.
+Official **n8n** community node for **[ModelPop AI (ModelPopAI)](https://modelpop.dev/)** — unified multimodal AI API gateway for frontier **Video, Image, and LLM** models with transparent pay-as-you-go USD billing ($0 monthly fee), native **`Idempotency-Key`** 24h retry protection on media POSTs, and automatic **$0 refunds on failed media tasks**.
 
 ## Supported Resources & Canonical Models
 
