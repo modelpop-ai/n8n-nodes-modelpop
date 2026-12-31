@@ -21,7 +21,7 @@ Official **n8n** community node for **[ModelPop AI (ModelPopAI)](https://modelpo
   - `gpt-image-2.6-flare` (`$0.011` 1K/2K · `$0.015` 4K) / `gpt-image-2.6-sunburst` (`$0.012` / `$0.016`)
   - `nano-banana-2.1` (`$0.018` 1K/2K · `$0.022` 4K) / `nano-banana-pro` (`$0.024` 1K · `$0.027` 2K · `$0.0295` 4K)
   - `nano-banana-3` (`$0.019` 1K/2K · `$0.024` 4K, transparency & 14-ref edits)
-  - `midjourney-imagine-v9` (`$0.049` 1K / `$0.075` 2K `--hd`, 1 standalone artwork/call) / `midjourney-imagine-v8.2` / `midjourney-imagine-v7` / `midjourney-imagine` (No Discord required)
+  - `midjourney-imagine-v9` (4 pre-split PNGs/call: `$0.049/img × 4 = $0.196` 1K · `$0.075/img × 4 = $0.300` 2K `--hd`, `--thinking` `$0` extra) / `midjourney-imagine-v8.2` / `midjourney-imagine-v7` / `midjourney-imagine` (`$0.045/grid`, No Discord required)
   - `Seedream5.5` / `Seedream5.0pro`
 - **Chat Completions (`POST /v1/chat/completions`):**
   - `claude-fable-5-2` (`$2.48/$12.40` per 1M, `-69%`), `claude-opus-5-6` (`$1.25/$6.25`, `-69%`), `claude-sonnet-5-6` (`$0.62/$3.10`, `-69%`), `gpt-6.3-astra` (`$1.80/$9.00/$0.09` per 1M, `-77.5%`), `claude-opus-5-5`, `claude-sonnet-5-5`, `deepseek-v4.1-flash`, `gemini-4-argon`, `grok-4.7`
