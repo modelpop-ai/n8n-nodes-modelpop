@@ -319,8 +319,36 @@ test('image and chat payload builders preserve canonical model IDs and enforce f
   assert.equal(mjAsync.isAsyncMj, true)
   assert.equal(mjAsync.body.n, 1)
 
+  // Non-square explicit size without aspectRatio auto-infers --ar 16:9 on Midjourney
+  const mjV9InferAr = buildImageRequest({
+    model: 'midjourney-imagine-v9',
+    prompt: 'Alpine pavilion',
+    size: '2752x1536',
+    n: 4,
+  })
+  assert.equal(mjV9InferAr.body.prompt, 'Alpine pavilion --ar 16:9 --hd')
+
+  // Non-MJ / non-Seedream /v1/images/edits flags useMultipart=true and keeps refs out of scalar body
+  const nbEdit = buildImageRequest({
+    model: 'nano-banana-3',
+    prompt: 'Add morning fog',
+    resolution: '4K',
+    referenceImages: 'https://example.com/r1.png, data:image/jpeg;base64,/9j/4AAQ\nhttps://example.com/r2.png',
+    n: 1,
+  })
+  assert.equal(nbEdit.endpoint, '/v1/images/edits')
+  assert.equal(nbEdit.useMultipart, true)
+  assert.deepEqual(nbEdit.referenceImages, ['https://example.com/r1.png', 'data:image/jpeg;base64,/9j/4AAQ', 'https://example.com/r2.png'])
+  assert.equal(nbEdit.body.image, undefined)
+  assert.equal(nbEdit.body.images, undefined)
+  assert.equal(nbEdit.body.imageSize, '4K')
+  assert.equal(nbEdit.body.quality, '4K')
+
   assert.throws(() => buildImageRequest({ model: 'midjourney-imagine-v9', prompt: 'x', size: '3200x1800' }), /3200/)
   assert.throws(() => buildImageRequest({ model: 'midjourney-imagine-v9', prompt: 'x --4k=false --4k' }), /4K/)
+  assert.throws(() => buildImageRequest({ model: 'midjourney-imagine-v8.2', prompt: 'x', resolution: '4K' }), /4K/)
+  assert.throws(() => buildImageRequest({ model: 'midjourney-imagine-v8.2', prompt: 'x --4k' }), /4K/)
+  assert.throws(() => buildImageRequest({ model: 'midjourney-imagine-v8.2', prompt: 'x', size: '3200x1800' }), /3200/)
   assert.throws(() => buildImageRequest({ model: 'midjourney-imagine-v9', prompt: 'x --hd', resolution: '1K' }), /conflicting resolution \(1K\)/i)
   assert.throws(() => buildImageRequest({ model: 'midjourney-imagine-v9', prompt: 'x --hd=false', size: '2752x1536' }), /conflicting resolution\/size \(2K\)/i)
   assert.throws(() => buildImageRequest({ model: 'midjourney-imagine-v8.2', prompt: 'x', n: 2 }), /n=1 \/ n=4/)

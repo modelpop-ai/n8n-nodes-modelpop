@@ -39,7 +39,16 @@ function parseUrlList(raw) {
     return [...new Set(raw.map((u) => String(u || '').trim()).filter(Boolean))]
   }
   if (typeof raw === 'string') {
-    return [...new Set(raw.split(/[\r\n,]+/).map((u) => u.trim()).filter(Boolean))]
+    const items = []
+    for (const line of raw.split(/\r?\n+/)) {
+      const trimmed = line.trim()
+      if (!trimmed) continue
+      for (const part of trimmed.split(/,\s*(?=(?:https?:\/\/|data:))/i)) {
+        const clean = part.trim()
+        if (clean) items.push(clean)
+      }
+    }
+    return [...new Set(items)]
   }
   return []
 }
@@ -483,6 +492,31 @@ function inspectMjFlag(prompt, flagNames) {
   return { present, active }
 }
 
+function inferMjAspectRatioFromSize(width, height) {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0 || width === height) {
+    return ''
+  }
+  const ratio = width / height
+  const canonical = [
+    ['16:9', 16 / 9],
+    ['9:16', 9 / 16],
+    ['21:9', 21 / 9],
+    ['9:21', 9 / 21],
+    ['3:2', 3 / 2],
+    ['2:3', 2 / 3],
+    ['4:3', 4 / 3],
+    ['3:4', 3 / 4],
+    ['5:4', 5 / 4],
+    ['4:5', 4 / 5],
+  ]
+  for (const [label, target] of canonical) {
+    if (Math.abs(ratio - target) / target <= 0.025) return label
+  }
+  const gcd = (a, b) => (b === 0 ? a : gcd(b, a % b))
+  const g = gcd(Math.round(width), Math.round(height)) || 1
+  return `${Math.round(width) / g}:${Math.round(height) / g}`
+}
+
 export function buildImageRequest({
   model,
   prompt,
@@ -515,7 +549,9 @@ export function buildImageRequest({
   const count = Number(n) || 1
 
   const sizeMatch = /^\s*(\d{3,5})\s*[xX*×]\s*(\d{3,5})\s*$/.exec(cleanSize)
-  const sizeMaxSide = sizeMatch ? Math.max(Number(sizeMatch[1]), Number(sizeMatch[2])) : 0
+  const sizeW = sizeMatch ? Number(sizeMatch[1]) : 0
+  const sizeH = sizeMatch ? Number(sizeMatch[2]) : 0
+  const sizeMaxSide = sizeMatch ? Math.max(sizeW, sizeH) : 0
 
   if (isSyncMj && count !== 1 && count !== 4) {
     throw new Error(`${cleanModel} returns 4 standalone PNGs per call (omit n or set n=1 / n=4).`)
@@ -546,13 +582,10 @@ export function buildImageRequest({
     }
   }
 
-  if (lower === 'midjourney-imagine-v9') {
-    if (normRes === '4K' || inspectMjFlag(cleanPrompt, ['4k', 'uhd']).active || /4k|uhd/i.test(cleanSize) || sizeMaxSide >= 3200) {
-      throw new Error('midjourney-imagine-v9 supports 1K (default) and native 2K (--hd) only; 4K (>=3200px) is not supported.')
-    }
-  }
-
   if (lower === 'midjourney-imagine-v9' || lower === 'midjourney-imagine-v8.2') {
+    if (normRes === '4K' || inspectMjFlag(cleanPrompt, ['4k', 'uhd']).active || /4k|uhd/i.test(cleanSize) || sizeMaxSide >= 3200) {
+      throw new Error(`${cleanModel} supports 1K (default) and native 2K (--hd) only; 4K (>=3200px) is not supported.`)
+    }
     const hdFlag = inspectMjFlag(cleanPrompt, ['hd'])
     if (normRes === '1K' && (sizeMaxSide >= 1800 || hdFlag.active)) {
       throw new Error(`${cleanModel} has conflicting resolution (1K) and 2K/--hd parameters.`)
@@ -573,12 +606,19 @@ export function buildImageRequest({
     }
   } else if (refs.length > 14) {
     throw new Error(`${cleanModel} supports at most 14 reference image URLs.`)
+  } else if (refs.length > 0) {
+    for (const u of refs) {
+      if (!/^https:\/\//i.test(u) && !/^data:image\//i.test(u)) {
+        throw new Error(`${cleanModel} requires public https:// (or data:image/) reference URLs.`)
+      }
+    }
   }
 
   let effectivePrompt = cleanPrompt
   if (isMj) {
-    if (effAr && !/(?:^|[\s,;])--(?:ar|aspect)(?:=[^\s,;]+)?(?:$|[\s,;])/i.test(effectivePrompt)) {
-      effectivePrompt = `${effectivePrompt} --ar ${effAr}`
+    const mjAr = effAr || inferMjAspectRatioFromSize(sizeW, sizeH)
+    if (mjAr && !/(?:^|[\s,;])--(?:ar|aspect)(?:=[^\s,;]+)?(?:$|[\s,;])/i.test(effectivePrompt)) {
+      effectivePrompt = `${effectivePrompt} --ar ${mjAr}`
     }
     if (
       isSyncMj &&
@@ -590,6 +630,7 @@ export function buildImageRequest({
     }
   }
 
+  const useMultipart = !isMj && !isSeedream && refs.length > 0
   const endpoint = isAsyncMj ? '/generations' : !isMj && refs.length > 0 ? '/v1/images/edits' : '/v1/images/generations'
   const body = { model: cleanModel, prompt: effectivePrompt }
 
@@ -609,11 +650,13 @@ export function buildImageRequest({
         body.quality = cleanRes
       }
     }
-    if (refs.length === 1) body.image = refs[0]
-    else if (refs.length > 1) body[isSeedream ? 'image' : 'images'] = refs
+    if (!useMultipart) {
+      if (refs.length === 1) body.image = refs[0]
+      else if (refs.length > 1) body[isSeedream ? 'image' : 'images'] = refs
+    }
   }
 
-  return { endpoint, body, isAsyncMj }
+  return { endpoint, body, isAsyncMj, useMultipart, referenceImages: refs }
 }
 
 export function buildImagePayload(params) {

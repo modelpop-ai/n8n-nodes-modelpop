@@ -17,8 +17,8 @@ Official **n8n** community node for **[ModelPop AI (ModelPopAI)](https://modelpo
   - `MiniMax-H3` (`$0.037/s` 768P · `$0.049/s` 1080P · `$0.061/s` 2K, `4–15s`, up to 9 free ref images, no ref video) / `MiniMax-H3-Max` (`$0.076–$0.144/s` `768P–4K`, `4–30s`, reference video billed per input second at output resolution rate)
   - `grok-imagine-video-1.5`
   - *Dynamic string model ID — any newly launched ModelPop video model works Day-1 without waiting for a package update.*
-- **Image Generation (`POST /v1/images/generations`, `/v1/images/edits` & async `/generations` + auto-polling):**
-  - Supports optional `imageResolution` (`1K`/`1.5K`/`2K`/`4K`), `imageAspectRatio`, `imageReferenceUrls` (up to 4 refs on Midjourney V9/V8.2/V7; up to 14 on Nano Banana / GPT Image), and automatic polling on async `midjourney-imagine` 4-image grids
+- **Image Generation (`POST /v1/images/generations`, multipart `/v1/images/edits` & async `/generations` + auto-polling):**
+  - Supports optional `imageResolution` (`1K`/`1.5K`/`2K`/`4K`), `imageAspectRatio` (or auto-inferred `--ar` from non-square `size`), `imageReferenceUrls` (up to 4 refs on Midjourney V9/V8.2/V7; up to 14 on Nano Banana / GPT Image uploaded automatically via RFC 7578 `multipart/form-data` with zero auth leak to third-party image hosts), and automatic polling on async `midjourney-imagine` 4-image grids
   - `gpt-image-2.6-flare` (`$0.011` 1K/2K · `$0.015` 4K) / `gpt-image-2.6-sunburst` (`$0.012` / `$0.016`)
   - `nano-banana-2.1` (`$0.018` 1K/2K · `$0.022` 4K) / `nano-banana-pro` (`$0.024` 1K · `$0.027` 2K · `$0.0295` 4K)
   - `nano-banana-3` (`$0.019` 1K/2K · `$0.024` 4K, transparency & 14-ref edits)
@@ -72,4 +72,4 @@ npm test
 - Official ComfyUI Custom Nodes (`v1.0.4` · **Registered in Official ComfyUI Manager — 1-click install!**): https://github.com/modelpop-ai/comfyui-modelpop
 - Official Agent Skills (`v1.2.3` · `npx skills add modelpop-ai/skills` · [skills-hub.ai Security Grade A 100/100](https://skills-hub.ai/skills/modelpop-api)): https://github.com/modelpop-ai/skills
 - 1-Line `fal.subscribe()` & `replicate.run()` Drop-In Adapters: https://github.com/modelpop-ai/modelpop-examples
-- Official MCP Server (`v1.1.13` · `https://modelpop.dev/mcp` remote + npm · mcptry `100/100` #1): https://github.com/modelpop-ai/modelpop-mcp-server
+- Official MCP Server (`v1.1.14` · `https://modelpop.dev/mcp` remote + npm · mcptry `100/100` #1): https://github.com/modelpop-ai/modelpop-mcp-server

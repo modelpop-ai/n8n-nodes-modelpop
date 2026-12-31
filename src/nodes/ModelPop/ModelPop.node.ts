@@ -35,7 +35,16 @@ function normalizeBaseUrl(rawUrl = 'https://modelpop.dev/v1'): string {
 
 function parseUrlList(raw?: string): string[] {
   if (!raw) return []
-  return [...new Set(raw.split(/[\r\n,]+/).map((u) => u.trim()).filter(Boolean))]
+  const items: string[] = []
+  for (const line of String(raw).split(/\r?\n+/)) {
+    const trimmed = line.trim()
+    if (!trimmed) continue
+    for (const part of trimmed.split(/,\s*(?=(?:https?:\/\/|data:))/i)) {
+      const clean = part.trim()
+      if (clean) items.push(clean)
+    }
+  }
+  return [...new Set(items)]
 }
 
 const ASYNC_MIDJOURNEY_MODELS = new Set([
@@ -65,6 +74,102 @@ function inspectMjFlag(prompt: string, flagNames: string[]): { present: boolean;
   return { present, active }
 }
 
+function inferMjAspectRatioFromSize(width: number, height: number): string {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0 || width === height) {
+    return ''
+  }
+  const ratio = width / height
+  const canonical: Array<[string, number]> = [
+    ['16:9', 16 / 9],
+    ['9:16', 9 / 16],
+    ['21:9', 21 / 9],
+    ['9:21', 9 / 21],
+    ['3:2', 3 / 2],
+    ['2:3', 2 / 3],
+    ['4:3', 4 / 3],
+    ['3:4', 3 / 4],
+    ['5:4', 5 / 4],
+    ['4:5', 4 / 5],
+  ]
+  for (const [label, target] of canonical) {
+    if (Math.abs(ratio - target) / target <= 0.025) return label
+  }
+  const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b))
+  const g = gcd(Math.round(width), Math.round(height)) || 1
+  return `${Math.round(width) / g}:${Math.round(height) / g}`
+}
+
+function assertSafePublicHttpsUrl(rawUrl: string): string {
+  let parsed: URL
+  try {
+    parsed = new URL(rawUrl)
+  } catch {
+    throw new Error(`Invalid reference image URL: ${rawUrl.slice(0, 60)}`)
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new Error('Reference image URLs for /v1/images/edits must use https:// (or inline data:image/...).')
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('Embedded credentials in reference image URLs are not allowed.')
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+  if (
+    !host ||
+    host === 'localhost' ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host === '::1' ||
+    host === '0.0.0.0' ||
+    /^127\./.test(host) ||
+    /^10\./.test(host) ||
+    /^192\.168\./.test(host) ||
+    /^169\.254\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+    /^fc|^fd|^fe80:/i.test(host)
+  ) {
+    throw new Error(`Blocked non-public reference image host: ${host}`)
+  }
+  return parsed.toString()
+}
+
+type NodeBufferLike = Uint8Array & { toString(encoding?: string): string }
+interface NodeBufferCtor {
+  from(input: string, encoding?: string): NodeBufferLike
+  from(input: ArrayBuffer | Uint8Array): NodeBufferLike
+  isBuffer(val: unknown): val is NodeBufferLike
+  concat(list: Uint8Array[]): NodeBufferLike
+}
+const NodeBuffer = (globalThis as unknown as { Buffer: NodeBufferCtor }).Buffer
+
+function buildMultipartFormBody(
+  fields: Record<string, unknown>,
+  files: Array<{ fieldName: string; filename: string; contentType: string; data: Uint8Array }>,
+): { boundary: string; body: NodeBufferLike } {
+  const boundary = `----ModelPopN8n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+  const chunks: Uint8Array[] = []
+  for (const [k, v] of Object.entries(fields)) {
+    if (v === undefined || v === null || v === '') continue
+    chunks.push(
+      NodeBuffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="${k}"\r\n\r\n${String(v)}\r\n`,
+        'utf8',
+      ),
+    )
+  }
+  for (const f of files) {
+    chunks.push(
+      NodeBuffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="${f.fieldName}"; filename="${f.filename}"\r\nContent-Type: ${f.contentType}\r\n\r\n`,
+        'utf8',
+      ),
+    )
+    chunks.push(f.data)
+    chunks.push(NodeBuffer.from('\r\n', 'utf8'))
+  }
+  chunks.push(NodeBuffer.from(`--${boundary}--\r\n`, 'utf8'))
+  return { boundary, body: NodeBuffer.concat(chunks) }
+}
+
 function buildImageRequest(params: {
   model: string
   prompt: string
@@ -73,7 +178,13 @@ function buildImageRequest(params: {
   aspectRatio?: string
   referenceImages?: string
   n?: number
-}): { endpoint: string; body: Record<string, unknown>; isAsyncMj: boolean } {
+}): {
+  endpoint: string
+  body: Record<string, unknown>
+  isAsyncMj: boolean
+  useMultipart: boolean
+  referenceImages: string[]
+} {
   const cleanModel = String(params.model || 'gpt-image-2.6-flare').trim()
   const cleanPrompt = String(params.prompt || '').trim()
   if (!cleanModel || !cleanPrompt) {
@@ -95,7 +206,9 @@ function buildImageRequest(params: {
   const count = Number(params.n) || 1
 
   const sizeMatch = /^\s*(\d{3,5})\s*[xX*×]\s*(\d{3,5})\s*$/.exec(cleanSize)
-  const sizeMaxSide = sizeMatch ? Math.max(Number(sizeMatch[1]), Number(sizeMatch[2])) : 0
+  const sizeW = sizeMatch ? Number(sizeMatch[1]) : 0
+  const sizeH = sizeMatch ? Number(sizeMatch[2]) : 0
+  const sizeMaxSide = sizeMatch ? Math.max(sizeW, sizeH) : 0
 
   if (isSyncMj && count !== 1 && count !== 4) {
     throw new Error(`${cleanModel} returns 4 standalone PNGs per call (omit n or set n=1 / n=4).`)
@@ -126,13 +239,10 @@ function buildImageRequest(params: {
     }
   }
 
-  if (lower === 'midjourney-imagine-v9') {
-    if (normRes === '4K' || inspectMjFlag(cleanPrompt, ['4k', 'uhd']).active || /4k|uhd/i.test(cleanSize) || sizeMaxSide >= 3200) {
-      throw new Error('midjourney-imagine-v9 supports 1K (default) and native 2K (--hd) only; 4K (>=3200px) is not supported.')
-    }
-  }
-
   if (lower === 'midjourney-imagine-v9' || lower === 'midjourney-imagine-v8.2') {
+    if (normRes === '4K' || inspectMjFlag(cleanPrompt, ['4k', 'uhd']).active || /4k|uhd/i.test(cleanSize) || sizeMaxSide >= 3200) {
+      throw new Error(`${cleanModel} supports 1K (default) and native 2K (--hd) only; 4K (>=3200px) is not supported.`)
+    }
     const hdFlag = inspectMjFlag(cleanPrompt, ['hd'])
     if (normRes === '1K' && (sizeMaxSide >= 1800 || hdFlag.active)) {
       throw new Error(`${cleanModel} has conflicting resolution (1K) and 2K/--hd parameters.`)
@@ -153,12 +263,19 @@ function buildImageRequest(params: {
     }
   } else if (refs.length > 14) {
     throw new Error(`${cleanModel} supports at most 14 reference image URLs.`)
+  } else if (refs.length > 0) {
+    for (const u of refs) {
+      if (!/^https:\/\//i.test(u) && !/^data:image\//i.test(u)) {
+        throw new Error(`${cleanModel} requires public https:// (or data:image/) reference URLs.`)
+      }
+    }
   }
 
   let effectivePrompt = cleanPrompt
   if (isMj) {
-    if (effAr && !/(?:^|[\s,;])--(?:ar|aspect)(?:=[^\s,;]+)?(?:$|[\s,;])/i.test(effectivePrompt)) {
-      effectivePrompt = `${effectivePrompt} --ar ${effAr}`
+    const mjAr = effAr || inferMjAspectRatioFromSize(sizeW, sizeH)
+    if (mjAr && !/(?:^|[\s,;])--(?:ar|aspect)(?:=[^\s,;]+)?(?:$|[\s,;])/i.test(effectivePrompt)) {
+      effectivePrompt = `${effectivePrompt} --ar ${mjAr}`
     }
     if (
       isSyncMj &&
@@ -170,6 +287,7 @@ function buildImageRequest(params: {
     }
   }
 
+  const useMultipart = !isMj && !isSeedream && refs.length > 0
   const endpoint = isAsyncMj ? '/generations' : !isMj && refs.length > 0 ? '/v1/images/edits' : '/v1/images/generations'
   const body: Record<string, unknown> = { model: cleanModel, prompt: effectivePrompt }
 
@@ -189,11 +307,13 @@ function buildImageRequest(params: {
         body.quality = cleanRes
       }
     }
-    if (refs.length === 1) body.image = refs[0]
-    else if (refs.length > 1) body[isSeedream ? 'image' : 'images'] = refs
+    if (!useMultipart) {
+      if (refs.length === 1) body.image = refs[0]
+      else if (refs.length > 1) body[isSeedream ? 'image' : 'images'] = refs
+    }
   }
 
-  return { endpoint, body, isAsyncMj }
+  return { endpoint, body, isAsyncMj, useMultipart, referenceImages: refs }
 }
 
 function buildUnifiedVideoBody(params: {
@@ -878,13 +998,74 @@ export class ModelPop implements INodeType {
           n: imageCount,
         })
         const apiOrigin = baseUrl.replace(/\/v1$/, '')
-        const res = await this.helpers.httpRequestWithAuthentication.call(this, 'modelPopApi', {
-          method: 'POST',
-          url: `${apiOrigin}${built.endpoint}`,
-          headers: { 'Idempotency-Key': makeIdempotencyKey('n8n-img') },
-          body: built.body,
-          json: true,
-        })
+        let res: any
+        if (built.useMultipart) {
+          const fieldName = built.referenceImages.length > 1 ? 'image[]' : 'image'
+          const files: Array<{ fieldName: string; filename: string; contentType: string; data: Uint8Array }> = []
+          for (let idx = 0; idx < built.referenceImages.length; idx++) {
+            const ref = built.referenceImages[idx]
+            let imgBuf: Uint8Array
+            let rawMime = 'image/png'
+            const dataMatch = /^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i.exec(ref)
+            if (dataMatch) {
+              rawMime = dataMatch[1].toLowerCase()
+              imgBuf = NodeBuffer.from(dataMatch[2].replace(/\s+/g, ''), 'base64')
+            } else {
+              const safeUrl = assertSafePublicHttpsUrl(ref)
+              // Never attach ModelPop Authorization header when fetching third-party reference images.
+              const dl = await this.helpers.httpRequest({
+                method: 'GET',
+                url: safeUrl,
+                encoding: 'arraybuffer',
+                returnFullResponse: true,
+                headers: { 'User-Agent': 'n8n-nodes-modelpop/1.0.9' },
+              })
+              const dlBody = dl?.body ?? dl
+              imgBuf = NodeBuffer.isBuffer(dlBody) ? dlBody : NodeBuffer.from(dlBody as ArrayBuffer)
+              const ct = String(dl?.headers?.['content-type'] || dl?.headers?.['Content-Type'] || 'image/png')
+              rawMime = ct.split(';')[0].trim().toLowerCase()
+            }
+            if (!imgBuf.length) {
+              throw new Error(`Reference image #${idx + 1} returned an empty body.`)
+            }
+            if (imgBuf.length > 15 * 1024 * 1024) {
+              throw new Error(`Reference image #${idx + 1} exceeds 15 MiB transfer limit.`)
+            }
+            const mime =
+              rawMime === 'image/jpg' || rawMime === 'image/jpeg'
+                ? 'image/jpeg'
+                : rawMime === 'image/webp'
+                  ? 'image/webp'
+                  : 'image/png'
+            const ext = mime === 'image/jpeg' ? 'jpg' : mime === 'image/webp' ? 'webp' : 'png'
+            files.push({
+              fieldName,
+              filename: `reference-${idx + 1}.${ext}`,
+              contentType: mime,
+              data: imgBuf,
+            })
+          }
+          const mp = buildMultipartFormBody(built.body, files)
+          const rawRes = await this.helpers.httpRequestWithAuthentication.call(this, 'modelPopApi', {
+            method: 'POST',
+            url: `${apiOrigin}${built.endpoint}`,
+            headers: {
+              'Idempotency-Key': makeIdempotencyKey('n8n-img'),
+              'Content-Type': `multipart/form-data; boundary=${mp.boundary}`,
+            },
+            body: mp.body,
+            json: false,
+          })
+          res = typeof rawRes === 'string' ? JSON.parse(rawRes) : rawRes
+        } else {
+          res = await this.helpers.httpRequestWithAuthentication.call(this, 'modelPopApi', {
+            method: 'POST',
+            url: `${apiOrigin}${built.endpoint}`,
+            headers: { 'Idempotency-Key': makeIdempotencyKey('n8n-img') },
+            body: built.body,
+            json: true,
+          })
+        }
 
         let finalImageRes = res
         const imgTaskId = res?.task_id || res?.id
