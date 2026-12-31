@@ -13,8 +13,8 @@ test('normalizeBaseUrl appends /v1 cleanly', () => {
   assert.equal(normalizeBaseUrl('https://modelpop.dev/v1/'), 'https://modelpop.dev/v1')
 })
 
-test('seedance-2.5 uses seconds + metadata.{resolution,ratio,content} + input_reference', () => {
-  const body = buildUnifiedVideoPayload({
+test('seedance-2.5 uses seconds + metadata.{resolution,ratio} without duplicating input_reference + metadata.content', () => {
+  const single = buildUnifiedVideoPayload({
     model: 'seedance-2.5',
     prompt: 'Ocean waves at sunrise',
     duration: 5,
@@ -22,14 +22,45 @@ test('seedance-2.5 uses seconds + metadata.{resolution,ratio,content} + input_re
     aspectRatio: '16:9',
     imageUrl: 'https://example.com/frame.png',
   })
-  assert.equal(body.seconds, '5')
-  assert.deepEqual(body.metadata, {
-    resolution: '720p',
-    ratio: '16:9',
-    content: [{ type: 'image_url', image_url: { url: 'https://example.com/frame.png' }, role: 'first_frame' }],
+  assert.equal(single.duration, 5)
+  assert.equal(single.seconds, '5')
+  assert.equal(single.resolution, '720p')
+  assert.equal(single.input_reference, 'https://example.com/frame.png')
+  assert.deepEqual(single.images, ['https://example.com/frame.png'])
+  assert.deepEqual(single.metadata, { resolution: '720p', ratio: '16:9' })
+
+  const multiRef = buildUnifiedVideoPayload({
+    model: 'seedance-2.5-cn',
+    prompt: 'Character walk',
+    duration: 6,
+    resolution: '1080p',
+    aspectRatio: '16:9',
+    imageUrl: 'https://example.com/f1.png',
+    referenceImages: 'https://example.com/f2.png',
   })
-  assert.equal(body.input_reference, 'https://example.com/frame.png')
-  assert.equal(body.resolution, undefined)
+  assert.equal(multiRef.input_reference, undefined)
+  assert.deepEqual(multiRef.images, ['https://example.com/f1.png', 'https://example.com/f2.png'])
+  assert.equal(multiRef.metadata.content, undefined)
+
+  const twoFrame = buildUnifiedVideoPayload({
+    model: 'seedance-2.5-flash',
+    prompt: 'Morph transition',
+    duration: -1,
+    resolution: '720p',
+    aspectRatio: '16:9',
+    imageUrl: 'https://example.com/start.png',
+    lastFrameUrl: 'https://example.com/end.png',
+  })
+  assert.equal(twoFrame.input_reference, undefined)
+  assert.equal(twoFrame.images, undefined)
+  assert.deepEqual(twoFrame.metadata.content, [
+    { type: 'image_url', image_url: { url: 'https://example.com/start.png' }, role: 'first_frame' },
+    { type: 'image_url', image_url: { url: 'https://example.com/end.png' }, role: 'last_frame' },
+  ])
+
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'seedance-2.5', prompt: 'x', duration: 3 }), /4 and 30/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'seedance-2.0', prompt: 'x', duration: 16 }), /4 and 15/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'seedance-2.5', prompt: 'x', duration: 5, lastFrameUrl: 'https://example.com/e.png' }), /first_frame/)
 })
 
 test('grok-imagine-video-1.5 uses aspect_ratio, lowercase resolution, and image for I2V', () => {
@@ -47,7 +78,7 @@ test('grok-imagine-video-1.5 uses aspect_ratio, lowercase resolution, and image 
   assert.equal(body.ratio, undefined)
 })
 
-test('MiniMax-H3 uses uppercase resolution, ratio, and metadata.ratio', () => {
+test('MiniMax-H3 & H3-Max enforce 4-15s/4-30s, 4K & ref-video H3-Max-only, and metadata.content without input_reference', () => {
   const body = buildUnifiedVideoPayload({
     model: 'MiniMax-H3',
     prompt: 'Product reveal shot',
@@ -58,9 +89,31 @@ test('MiniMax-H3 uses uppercase resolution, ratio, and metadata.ratio', () => {
   assert.equal(body.resolution, '2K')
   assert.equal(body.ratio, '16:9')
   assert.deepEqual(body.metadata, { ratio: '16:9' })
+
+  const h3Max = buildUnifiedVideoPayload({
+    model: 'MiniMax-H3-Max',
+    prompt: '4K motion transfer',
+    duration: 20,
+    resolution: '4K',
+    aspectRatio: '16:9',
+    imageUrl: 'https://example.com/start.png',
+    videoUrls: 'https://example.com/ref.mp4',
+  })
+  assert.equal(h3Max.resolution, '4K')
+  assert.equal(h3Max.input_reference, undefined)
+  assert.deepEqual(h3Max.metadata.content, [
+    { type: 'image_url', image_url: { url: 'https://example.com/start.png' }, role: 'first_frame' },
+    { type: 'video_url', video_url: { url: 'https://example.com/ref.mp4' } },
+  ])
+
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'MiniMax-H3', prompt: 'x', duration: 6, resolution: '4K' }), /MiniMax-H3-Max/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'MiniMax-H3', prompt: 'x', duration: 3 }), /4 and 15/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'MiniMax-H3', prompt: 'x', duration: 16 }), /4 and 15/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'MiniMax-H3', prompt: 'x', duration: 6, videoUrls: 'https://example.com/v.mp4' }), /MiniMax-H3-Max/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'MiniMax-H3-Max', prompt: 'x', duration: 31 }), /4 and 30/)
 })
 
-test('happywan (Alibaba Wan 4) uses uppercase resolution, ratio, and first_frame', () => {
+test('happywan (Alibaba Wan 4) enforces 4-45s int, 480P/720P/1080P, https://, and no frame+different-ref mixing', () => {
   const body = buildUnifiedVideoPayload({
     model: 'happywan',
     prompt: 'Sunrise mist drifting across terraced valleys',
@@ -68,13 +121,58 @@ test('happywan (Alibaba Wan 4) uses uppercase resolution, ratio, and first_frame
     resolution: '720p',
     aspectRatio: '16:9',
     imageUrl: 'https://example.com/start.jpg',
+    referenceImages: 'https://example.com/start.jpg',
   })
   assert.equal(body.model, 'happywan')
   assert.equal(body.duration, 10)
+  assert.equal(body.seconds, '10')
   assert.equal(body.resolution, '720P')
   assert.equal(body.ratio, '16:9')
+  assert.equal(body.audio, true)
+  assert.equal(body.output_format, 'mp4')
   assert.equal(body.first_frame, 'https://example.com/start.jpg')
+  assert.equal(body.reference_images, undefined)
   assert.equal(body.images, undefined)
+
+  const refMode = buildUnifiedVideoPayload({
+    model: 'happywan',
+    prompt: 'Multi-ref crowd shot',
+    duration: 4,
+    resolution: '480p',
+    referenceImages: 'https://example.com/r1.jpg, https://example.com/r2.jpg',
+    videoUrls: 'https://example.com/v1.mp4',
+  })
+  assert.deepEqual(refMode.reference_images, ['https://example.com/r1.jpg', 'https://example.com/r2.jpg'])
+  assert.deepEqual(refMode.videos, ['https://example.com/v1.mp4'])
+
+  for (const badDur of [-1, 0, 2, 3, 46, 5.5, true]) {
+    assert.throws(() => buildUnifiedVideoPayload({ model: 'happywan', prompt: 'x', duration: badDur }), /4 and 45/)
+  }
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'happywan', prompt: 'x', duration: 5, resolution: '4K' }), /480P, 720P, or 1080P/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'happywan', prompt: 'x', duration: 5, lastFrameUrl: 'https://example.com/end.jpg' }), /first_frame/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'happywan', prompt: 'x', duration: 5, imageUrl: 'http://example.com/s.jpg' }), /https:\/\//)
+  assert.throws(
+    () =>
+      buildUnifiedVideoPayload({
+        model: 'happywan',
+        prompt: 'x',
+        duration: 5,
+        imageUrl: 'https://example.com/start.jpg',
+        referenceImages: 'https://example.com/other.jpg',
+      }),
+    /cannot mix/
+  )
+  assert.throws(
+    () =>
+      buildUnifiedVideoPayload({
+        model: 'happywan',
+        prompt: 'x',
+        duration: 5,
+        imageUrl: 'https://example.com/start.jpg',
+        videoUrls: 'https://example.com/v.mp4',
+      }),
+    /cannot mix/
+  )
 })
 
 test('magi-2 (Sand AI) uses 1080P, integer 4-30s, generate_audio, and {url, role} images', () => {
@@ -197,7 +295,7 @@ test('image and chat payload builders preserve canonical model IDs', () => {
   assert.equal(chat.messages[0].role, 'system')
 })
 
-test('muse-video-2 enforces 720P, 4-30s int, https:// media, first/last frame, 20 ref images, videos/audios, toggleable audio & 21m polling', () => {
+test('muse-video-2 enforces 720P, 4-30s int, no 9:21, FLF audio lock, https:// media, 20 ref images & 21m polling', () => {
   const pollCfg = getVideoPollingConfig('muse-video-2')
   assert.equal(pollCfg.maxAttempts, 126)
 
@@ -220,7 +318,7 @@ test('muse-video-2 enforces 720P, 4-30s int, https:// media, first/last frame, 2
     duration: 8,
     seconds: '8',
     resolution: '720P',
-    generate_audio: false,
+    generate_audio: true,
     aspect_ratio: '16:9',
     first_frame: 'https://example.com/start.png',
     last_frame: 'https://example.com/end.png',
@@ -229,8 +327,19 @@ test('muse-video-2 enforces 720P, 4-30s int, https:// media, first/last frame, 2
     audios: ['https://example.com/bgm.mp3'],
   })
 
+  const silentT2v = buildUnifiedVideoPayload({
+    model: 'muse-video-2',
+    prompt: 'Silent ocean aerial',
+    duration: 5,
+    aspectRatio: '21:9',
+    generateAudio: false,
+  })
+  assert.equal(silentT2v.generate_audio, false)
+  assert.equal(silentT2v.aspect_ratio, '21:9')
+
   assert.throws(() => buildUnifiedVideoPayload({ model: 'muse-video-2', prompt: 'x', duration: -1 }), /4 and 30/)
   assert.throws(() => buildUnifiedVideoPayload({ model: 'muse-video-2', prompt: 'x', duration: 5, resolution: '1080P' }), /720P/)
+  assert.throws(() => buildUnifiedVideoPayload({ model: 'muse-video-2', prompt: 'x', duration: 5, aspectRatio: '9:21' }), /9:21/)
   assert.throws(() => buildUnifiedVideoPayload({ model: 'muse-video-2', prompt: 'x', duration: 5, lastFrameUrl: 'https://example.com/e.png' }), /first_frame/)
   assert.throws(() => buildUnifiedVideoPayload({ model: 'muse-video-2', prompt: 'x', duration: 5, videoUrls: 'http://example.com/v.mp4' }), /https:\/\//)
   assert.throws(

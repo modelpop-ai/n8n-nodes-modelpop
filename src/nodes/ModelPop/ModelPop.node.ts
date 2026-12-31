@@ -73,6 +73,13 @@ function buildUnifiedVideoBody(params: {
     if (resRaw && resRaw.toLowerCase() !== 'auto' && resUpper !== '720P') {
       throw new Error(`Meta Muse Video 2.0 (${m}) supports 720P resolution only (got ${params.resolution}).`)
     }
+    const cleanRatio = (params.aspectRatio || '').trim()
+    const allowedMuseRatios = new Set(['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'])
+    if (cleanRatio && !['auto', 'adaptive'].includes(cleanRatio.toLowerCase()) && !allowedMuseRatios.has(cleanRatio)) {
+      throw new Error(
+        `Meta Muse Video 2.0 (${m}) supports aspect ratios 16:9, 9:16, 1:1, 4:3, 3:4, or 21:9 only (got ${params.aspectRatio}; 9:21 is not supported).`,
+      )
+    }
     if (lastImg && !img) {
       throw new Error(`Meta Muse Video 2.0 (${m}) requires Reference Image URL (first_frame) whenever Last Frame URL is provided.`)
     }
@@ -96,10 +103,11 @@ function buildUnifiedVideoBody(params: {
       duration: dur,
       seconds: String(dur),
       resolution: '720P',
-      generate_audio: params.generateAudio !== false,
+      // First+last frame interpolation requires synchronized native audio.
+      generate_audio: lastImg ? true : params.generateAudio !== false,
     }
-    if (params.aspectRatio && params.aspectRatio.toLowerCase() !== 'auto') {
-      body.aspect_ratio = params.aspectRatio
+    if (cleanRatio && !['auto', 'adaptive'].includes(cleanRatio.toLowerCase())) {
+      body.aspect_ratio = cleanRatio
     }
     if (img) body.first_frame = img
     if (lastImg) body.last_frame = lastImg
@@ -235,17 +243,69 @@ function buildUnifiedVideoBody(params: {
     return body
   }
   if (lower.startsWith('seedance-')) {
+    const maxDur = lower.includes('1.5') || lower.includes('1.0') ? 12 : lower.includes('2.0') ? 15 : 30
+    const dur = Number(params.duration)
+    if (!Number.isInteger(dur) || (dur !== -1 && (dur < 4 || dur > maxDur))) {
+      throw new Error(`${m} requires an integer duration between 4 and ${maxDur} seconds (or -1 for auto; got ${params.duration}).`)
+    }
+    if (lastImg && !img) {
+      throw new Error(`${m} requires Reference Image URL (first_frame) whenever Last Frame URL is provided.`)
+    }
+    for (const candidate of [...videos, ...audios]) {
+      if (candidate && !/^https:\/\//i.test(candidate)) {
+        throw new Error(`${m} requires public https:// reference video/audio URLs.`)
+      }
+    }
+    if (lastImg && (videos.length > 0 || audios.length > 0)) {
+      throw new Error(`${m} does not allow mixing first/last frame with reference video or audio URLs.`)
+    }
+    if (videos.length > 3) {
+      throw new Error(`${m} supports at most 3 reference videos.`)
+    }
+    if (audios.length > 3) {
+      throw new Error(`${m} supports at most 3 reference audios.`)
+    }
     const ratio = img && (!params.aspectRatio || params.aspectRatio === 'auto') ? 'adaptive' : params.aspectRatio
     const metadata: Record<string, unknown> = { resolution: resLower, ratio }
     const body: Record<string, unknown> = {
       model: m,
       prompt: cleanPrompt,
-      seconds: String(params.duration),
+      duration: dur,
+      seconds: String(dur),
+      resolution: resLower,
       metadata,
     }
-    if (img) {
-      body.input_reference = img
-      metadata.content = [{ type: 'image_url', image_url: { url: img }, role: 'first_frame' }]
+    if (ratio && ratio.toLowerCase() !== 'auto') {
+      body.aspect_ratio = ratio
+    }
+    // Never emit input_reference alongside metadata.content or multi-image arrays.
+    if (lastImg) {
+      const content: Array<Record<string, unknown>> = [
+        { type: 'image_url', image_url: { url: img }, role: 'first_frame' },
+        { type: 'image_url', image_url: { url: lastImg }, role: 'last_frame' },
+      ]
+      const frameUrls = new Set([img, lastImg])
+      for (const u of refImgs) {
+        if (!frameUrls.has(u)) {
+          content.push({ type: 'image_url', image_url: { url: u }, role: 'reference_image' })
+        }
+      }
+      metadata.content = content
+    } else if (img || refImgs.length > 0) {
+      const allImgs = [...new Set([img, ...refImgs].filter(Boolean))]
+      if (allImgs.length === 1) {
+        body.input_reference = allImgs[0]
+        body.images = allImgs
+      } else if (allImgs.length > 1) {
+        body.images = allImgs
+      }
+    }
+    if (videos.length > 0) body.videos = videos
+    if (audios.length > 0) {
+      body.audio_urls = audios
+      const audItems = audios.map((url) => ({ type: 'audio_url', audio_url: { url }, role: 'reference_audio' }))
+      const existing = Array.isArray(metadata.content) ? (metadata.content as Array<Record<string, unknown>>) : []
+      metadata.content = [...existing, ...audItems]
     }
     return body
   }
@@ -261,29 +321,114 @@ function buildUnifiedVideoBody(params: {
     return body
   }
   if (lower.startsWith('minimax-h3')) {
+    const isH3Max = lower.includes('h3-max') || lower.includes('h3_max')
+    const maxDur = isH3Max ? 30 : 15
+    const dur = Number(params.duration)
+    if (!Number.isInteger(dur) || dur < 4 || dur > maxDur) {
+      throw new Error(`${m} requires an integer duration between 4 and ${maxDur} seconds (got ${params.duration}).`)
+    }
     const minimaxRes = !resRaw || resRaw.toLowerCase() === 'auto' ? '768P' : resUpper
+    const allowedRes = isH3Max ? ['768P', '1080P', '2K', '4K'] : ['768P', '1080P', '2K']
+    if (!allowedRes.includes(minimaxRes)) {
+      const hint = !isH3Max && minimaxRes === '4K' ? ' (use MiniMax-H3-Max for 4K)' : ''
+      throw new Error(`${m} supports ${allowedRes.join(', ')} resolution only${hint} (got ${params.resolution}).`)
+    }
+    for (const candidate of [...videos, ...audios]) {
+      if (candidate && !/^https:\/\//i.test(candidate)) {
+        throw new Error(`${m} requires public https:// reference video/audio URLs.`)
+      }
+    }
+    if (!isH3Max && videos.length > 0) {
+      throw new Error('MiniMax-H3 does not support reference video URLs (use MiniMax-H3-Max for reference video input).')
+    }
+    const metadata: Record<string, unknown> = { ratio: params.aspectRatio }
     const body: Record<string, unknown> = {
       model: m,
       prompt: cleanPrompt,
-      duration: params.duration,
+      duration: dur,
+      seconds: String(dur),
       resolution: minimaxRes,
       ratio: params.aspectRatio,
-      metadata: { ratio: params.aspectRatio },
+      metadata,
     }
-    if (img) body.input_reference = img
+    if (img && !lastImg && refImgs.length === 0 && videos.length === 0 && audios.length === 0) {
+      body.input_reference = img
+    } else if (img || lastImg || refImgs.length > 0 || videos.length > 0 || audios.length > 0) {
+      const content: Array<Record<string, unknown>> = []
+      let imgCount = 0
+      if (img) {
+        content.push({ type: 'image_url', image_url: { url: img }, role: 'first_frame' })
+        imgCount++
+      }
+      if (lastImg && imgCount < 9) {
+        content.push({ type: 'image_url', image_url: { url: lastImg }, role: 'last_frame' })
+        imgCount++
+      }
+      for (const u of refImgs) {
+        if (imgCount >= 9) break
+        content.push({ type: 'image_url', image_url: { url: u }, role: 'reference_image' })
+        imgCount++
+      }
+      for (const u of videos) {
+        content.push({ type: 'video_url', video_url: { url: u } })
+      }
+      for (const u of audios) {
+        content.push({ type: 'audio_url', audio_url: { url: u }, role: 'reference_audio' })
+      }
+      metadata.content = content
+    }
     return body
   }
   if (lower === 'happywan') {
+    const dur = Number(params.duration)
+    if (!Number.isInteger(dur) || dur < 4 || dur > 45) {
+      throw new Error(
+        `HappyWan (${m}) requires an integer duration between 4 and 45 seconds (got ${params.duration}; auto/-1 is not supported).`,
+      )
+    }
     const hwRes = !resRaw || resRaw.toLowerCase() === 'auto' ? '720P' : resUpper
+    if (!['480P', '720P', '1080P'].includes(hwRes)) {
+      throw new Error(`HappyWan (${m}) supports 480P, 720P, or 1080P resolution only (got ${params.resolution}).`)
+    }
+    if (lastImg && !img) {
+      throw new Error(`HappyWan (${m}) requires Reference Image URL (first_frame) whenever Last Frame URL is provided.`)
+    }
+    for (const candidate of [img, lastImg, ...refImgs, ...videos, ...audios]) {
+      if (candidate && !/^https:\/\//i.test(candidate)) {
+        throw new Error(`HappyWan (${m}) requires public https:// media URLs (inline base64 data URIs and non-HTTPS URLs are not accepted).`)
+      }
+    }
+    const frameSet = new Set([img, lastImg].filter(Boolean))
+    if (frameSet.size > 0) {
+      if (videos.length > 0 || audios.length > 0) {
+        throw new Error(`HappyWan (${m}) cannot mix first_frame/last_frame with reference video or audio URLs.`)
+      }
+      const extraRefs = refImgs.filter((u) => !frameSet.has(u))
+      if (extraRefs.length > 0) {
+        throw new Error(
+          `HappyWan (${m}) cannot mix first_frame/last_frame with different Reference Image URLs. Use either first/last frames OR reference images.`,
+        )
+      }
+    } else if (refImgs.length > 50) {
+      throw new Error(`HappyWan (${m}) supports at most 50 reference images.`)
+    }
     const body: Record<string, unknown> = {
       model: m,
       prompt: cleanPrompt,
-      duration: params.duration,
+      duration: dur,
+      seconds: String(dur),
       resolution: hwRes,
       ratio: params.aspectRatio,
+      audio: params.generateAudio !== false,
+      output_format: 'mp4',
     }
     if (img) body.first_frame = img
     if (lastImg) body.last_frame = lastImg
+    if (frameSet.size === 0) {
+      if (refImgs.length > 0) body.reference_images = refImgs
+      if (videos.length > 0) body.videos = videos
+      if (audios.length > 0) body.audios = audios
+    }
     return body
   }
   const fallbackRes = !resRaw || resRaw.toLowerCase() === 'auto' ? '720P' : resUpper
@@ -306,7 +451,7 @@ export class ModelPop implements INodeType {
     version: 1,
     subtitle: '={{$parameter["resource"] + ": " + $parameter["model"]}}',
     description:
-      'Generate Videos (Meta Muse Video 2.0, Seedance 2.6 4K, Kling 4.5 Preview 45s 1080P, Magi-2, HappyWan / Wan 4, Seedance 2.5, Wan 3.0, MiniMax H3, Grok 1.5), Images (GPT Image 2.6, NanoBanana 3/Pro, Midjourney V8.2), and LLM completions (Claude Fable 5.2, Opus/Sonnet 5.6, GPT-6.3 Astra) via ModelPop AI with Idempotency-Key & automatic $0 failed-task refunds.',
+      'Generate Videos (Meta Muse Video 2.0, Seedance 2.6 4K, Kling 4.5 Preview 45s 1080P, Magi-2, HappyWan / Wan 4, Seedance 2.5, Wan 3.0, MiniMax H3/H3-Max, Grok 1.5), Images (Midjourney V9/V8.2, GPT Image 2.6, NanoBanana 3/Pro), and LLM completions (Claude Fable 5.2, Opus/Sonnet 5.6, GPT-6.3 Astra) via ModelPop AI with Idempotency-Key & automatic $0 failed-task refunds.',
     defaults: { name: 'ModelPop AI' },
     inputs: ['main'],
     outputs: ['main'],
@@ -331,7 +476,7 @@ export class ModelPop implements INodeType {
         default: 'seedance-2.6',
         required: true,
         description:
-          'Canonical ModelPop model ID (Video: muse-video-2, seedance-2.6, seedance-2.6-flash, kling-4.5-preview, magi-2, happywan, seedance-2.5-flash, seedance-2.5-cn, wan3.0-video, MiniMax-H3, grok-imagine-video-1.5; Image: gpt-image-2.6-flare, nano-banana-3, nano-banana-pro, nano-banana-2.1, midjourney-imagine-v8.2; Chat: claude-fable-5-2, claude-opus-5-6, claude-sonnet-5-6, gpt-6.3-astra, deepseek-v4.1-flash, gemini-4-argon — supports any live model on /api/pricing)',
+          'Canonical ModelPop model ID (Video: muse-video-2, seedance-2.6, seedance-2.6-flash, kling-4.5-preview, magi-2, happywan, seedance-2.5-flash, seedance-2.5-cn, wan3.0-video, MiniMax-H3, MiniMax-H3-Max, grok-imagine-video-1.5; Image: midjourney-imagine-v9, midjourney-imagine-v8.2, gpt-image-2.6-flare, nano-banana-3, nano-banana-pro, nano-banana-2.1; Chat: claude-fable-5-2, claude-opus-5-6, claude-sonnet-5-6, gpt-6.3-astra, deepseek-v4.1-flash, gemini-4-argon — supports any live model on /api/pricing)',
       },
       {
         displayName: 'Prompt',
@@ -392,7 +537,7 @@ export class ModelPop implements INodeType {
         type: 'string',
         default: '',
         displayOptions: { show: { resource: ['video'] } },
-        description: 'Public https:// reference videos for Meta Muse Video 2.0 (<=5, $0 extra), Seedance 2.6 (<=10), 2.6-Flash (<=5), or Magi-2 (<=5)',
+        description: 'Public https:// reference videos for Meta Muse Video 2.0 (<=5, $0 extra), Seedance 2.6 (<=10), 2.6-Flash (<=5), Magi-2 (<=5), HappyWan, or MiniMax-H3-Max (billed per input second at output resolution rate)',
       },
       {
         displayName: 'Reference Audio URLs (Optional Omni-Ref, Comma/Newline Separated)',

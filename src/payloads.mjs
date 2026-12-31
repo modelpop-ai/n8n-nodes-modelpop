@@ -1,16 +1,16 @@
 /**
  * Backend-verified payload builders for ModelPop AI's unified endpoints.
- * Strictly aligned with ModelPop's production task plugin decoders & MCP v1.1.10:
+ * Strictly aligned with ModelPop's production task plugin decoders & MCP v1.1.12:
  * - seedance-2.6 / 2.6-flash: integer duration 4-30s (no -1), 720p/1080p(/4k flagship), mandatory stereo audio,
  *   public https:// first_frame/last_frame or images[], videos[], audios[] (5-15m async queue -> 21m timeout)
  * - kling-4.5-preview: integer duration 4-45s, 1080P only, prompt <= 2500 chars, mandatory stereo audio,
  *   public https:// start_image_url/end_image_url only (5-15m async queue -> 21m timeout)
  * - sandai (magi-2): integer duration (4-30, no -1), 1080P, ratio, generate_audio, images/videos/audios (https:// only)
- * - doubao (seedance-2.5*, seedance-2.0*): seconds, metadata.{resolution,ratio}, images[] / input_reference
- * - alibaba (happywan / Wan 4): duration (2-45 or -1), uppercase resolution (480P/720P/1080P), ratio, first_frame
+ * - doubao (seedance-2.5*, seedance-2.0*): integer 4..maxDur or -1, seconds, metadata.{resolution,ratio}, input_reference+images OR metadata.content (never both)
+ * - alibaba (happywan / Wan 4): integer duration 4-45 (no -1), uppercase resolution (480P/720P/1080P), ratio, https:// frames OR reference_images/videos/audios (never mixed)
  * - alibaba (wan3.0-video*): duration, uppercase resolution (480P/720P/1080P), ratio, images[]
  * - xai (grok-imagine-video-1.5): duration, lowercase resolution (480p/720p/1080p), aspect_ratio, image
- * - hailuo (MiniMax-H3*): duration, uppercase resolution (768P/1080P/2K/4K), ratio, input_reference
+ * - hailuo (MiniMax-H3*): integer 4-15s (MiniMax-H3: 768P/1080P/2K, no ref video) / 4-30s (MiniMax-H3-Max: 768P/1080P/2K/4K, ref video billed per input second), ratio + metadata.ratio, input_reference OR metadata.content (never both)
  */
 
 export const ASYNC_QUEUE_VIDEO_MODELS = new Set([
@@ -79,6 +79,13 @@ export function buildUnifiedVideoPayload({
     if (resRaw && resRaw.toLowerCase() !== 'auto' && resUpper !== '720P') {
       throw new Error(`Meta Muse Video 2.0 (${m}) supports 720P resolution only (got ${resolution}).`)
     }
+    const cleanRatio = String(aspectRatio || '').trim()
+    const allowedMuseRatios = new Set(['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'])
+    if (cleanRatio && !['auto', 'adaptive'].includes(cleanRatio.toLowerCase()) && !allowedMuseRatios.has(cleanRatio)) {
+      throw new Error(
+        `Meta Muse Video 2.0 (${m}) supports aspect ratios 16:9, 9:16, 1:1, 4:3, 3:4, or 21:9 only (got ${aspectRatio}; 9:21 is not supported).`
+      )
+    }
     if (lastImg && !img) {
       throw new Error(`Meta Muse Video 2.0 (${m}) requires imageUrl (first_frame) whenever lastFrameUrl is provided.`)
     }
@@ -102,10 +109,11 @@ export function buildUnifiedVideoPayload({
       duration: dur,
       seconds: String(dur),
       resolution: '720P',
-      generate_audio: Boolean(generateAudio),
+      // First+last frame interpolation requires synchronized native audio.
+      generate_audio: lastImg ? true : Boolean(generateAudio),
     }
-    if (aspectRatio && aspectRatio.toLowerCase() !== 'auto') {
-      body.aspect_ratio = aspectRatio
+    if (cleanRatio && !['auto', 'adaptive'].includes(cleanRatio.toLowerCase())) {
+      body.aspect_ratio = cleanRatio
     }
     if (img) body.first_frame = img
     if (lastImg) body.last_frame = lastImg
@@ -242,6 +250,28 @@ export function buildUnifiedVideoPayload({
   }
 
   if (lower.startsWith('seedance-')) {
+    const maxDur = lower.includes('1.5') || lower.includes('1.0') ? 12 : lower.includes('2.0') ? 15 : 30
+    const dur = Number(duration)
+    if (typeof duration === 'boolean' || !Number.isInteger(dur) || (dur !== -1 && (dur < 4 || dur > maxDur))) {
+      throw new Error(`${m} requires an integer duration between 4 and ${maxDur} seconds (or -1 for auto; got ${duration}).`)
+    }
+    if (lastImg && !img) {
+      throw new Error(`${m} requires imageUrl (first_frame) whenever lastFrameUrl is provided.`)
+    }
+    for (const candidate of [...videos, ...audios]) {
+      if (candidate && !/^https:\/\//i.test(candidate)) {
+        throw new Error(`${m} requires public https:// reference video/audio URLs.`)
+      }
+    }
+    if (lastImg && (videos.length > 0 || audios.length > 0)) {
+      throw new Error(`${m} does not allow mixing first/last frame with reference videoUrls or audioUrls.`)
+    }
+    if (videos.length > 3) {
+      throw new Error(`${m} supports at most 3 reference videos.`)
+    }
+    if (audios.length > 3) {
+      throw new Error(`${m} supports at most 3 reference audios.`)
+    }
     const ratio = img && (!aspectRatio || aspectRatio === 'auto') ? 'adaptive' : aspectRatio
     const metadata = {
       resolution: resLower,
@@ -250,12 +280,41 @@ export function buildUnifiedVideoPayload({
     const body = {
       model: m,
       prompt: cleanPrompt,
-      seconds: String(duration),
+      duration: dur,
+      seconds: String(dur),
+      resolution: resLower,
       metadata,
     }
-    if (img) {
-      body.input_reference = img
-      metadata.content = [{ type: 'image_url', image_url: { url: img }, role: 'first_frame' }]
+    if (ratio && ratio.toLowerCase() !== 'auto') {
+      body.aspect_ratio = ratio
+    }
+    // Never emit input_reference alongside metadata.content or multi-image arrays.
+    if (lastImg) {
+      const content = [
+        { type: 'image_url', image_url: { url: img }, role: 'first_frame' },
+        { type: 'image_url', image_url: { url: lastImg }, role: 'last_frame' },
+      ]
+      const frameUrls = new Set([img, lastImg])
+      for (const u of refImgs) {
+        if (!frameUrls.has(u)) {
+          content.push({ type: 'image_url', image_url: { url: u }, role: 'reference_image' })
+        }
+      }
+      metadata.content = content
+    } else if (img || refImgs.length > 0) {
+      const allImgs = [...new Set([img, ...refImgs].filter(Boolean))]
+      if (allImgs.length === 1) {
+        body.input_reference = allImgs[0]
+        body.images = allImgs
+      } else if (allImgs.length > 1) {
+        body.images = allImgs
+      }
+    }
+    if (videos.length > 0) body.videos = videos
+    if (audios.length > 0) {
+      body.audio_urls = audios
+      const audItems = audios.map((url) => ({ type: 'audio_url', audio_url: { url }, role: 'reference_audio' }))
+      metadata.content = Array.isArray(metadata.content) ? [...metadata.content, ...audItems] : audItems
     }
     return body
   }
@@ -273,29 +332,115 @@ export function buildUnifiedVideoPayload({
   }
 
   if (lower.startsWith('minimax-h3')) {
+    const isH3Max = lower.includes('h3-max') || lower.includes('h3_max')
+    const maxDur = isH3Max ? 30 : 15
+    const dur = Number(duration)
+    if (typeof duration === 'boolean' || !Number.isInteger(dur) || dur < 4 || dur > maxDur) {
+      throw new Error(`${m} requires an integer duration between 4 and ${maxDur} seconds (got ${duration}).`)
+    }
     const minimaxRes = !resRaw || resRaw.toLowerCase() === 'auto' ? '768P' : resUpper
+    const allowedRes = isH3Max ? ['768P', '1080P', '2K', '4K'] : ['768P', '1080P', '2K']
+    if (!allowedRes.includes(minimaxRes)) {
+      const hint = !isH3Max && minimaxRes === '4K' ? ' (use MiniMax-H3-Max for 4K)' : ''
+      throw new Error(`${m} supports ${allowedRes.join(', ')} resolution only${hint} (got ${resolution}).`)
+    }
+    for (const candidate of [...videos, ...audios]) {
+      if (candidate && !/^https:\/\//i.test(candidate)) {
+        throw new Error(`${m} requires public https:// reference video/audio URLs.`)
+      }
+    }
+    if (!isH3Max && videos.length > 0) {
+      throw new Error('MiniMax-H3 does not support reference videoUrls (use MiniMax-H3-Max for reference video input).')
+    }
+    const metadata = { ratio: aspectRatio }
     const body = {
       model: m,
       prompt: cleanPrompt,
-      duration: Number(duration),
+      duration: dur,
+      seconds: String(dur),
       resolution: minimaxRes,
       ratio: aspectRatio,
-      metadata: { ratio: aspectRatio },
+      metadata,
     }
-    if (img) body.input_reference = img
+    if (img && !lastImg && refImgs.length === 0 && videos.length === 0 && audios.length === 0) {
+      body.input_reference = img
+    } else if (img || lastImg || refImgs.length > 0 || videos.length > 0 || audios.length > 0) {
+      const content = []
+      let imgCount = 0
+      if (img) {
+        content.push({ type: 'image_url', image_url: { url: img }, role: 'first_frame' })
+        imgCount++
+      }
+      if (lastImg && imgCount < 9) {
+        content.push({ type: 'image_url', image_url: { url: lastImg }, role: 'last_frame' })
+        imgCount++
+      }
+      for (const u of refImgs) {
+        if (imgCount >= 9) break
+        content.push({ type: 'image_url', image_url: { url: u }, role: 'reference_image' })
+        imgCount++
+      }
+      for (const u of videos) {
+        content.push({ type: 'video_url', video_url: { url: u } })
+      }
+      for (const u of audios) {
+        content.push({ type: 'audio_url', audio_url: { url: u }, role: 'reference_audio' })
+      }
+      metadata.content = content
+    }
     return body
   }
 
   if (lower === 'happywan') {
+    const dur = Number(duration)
+    if (typeof duration === 'boolean' || !Number.isInteger(dur) || dur < 4 || dur > 45) {
+      throw new Error(
+        `HappyWan (${m}) requires an integer duration between 4 and 45 seconds (got ${duration}; auto/-1 is not supported).`
+      )
+    }
+    const hwRes = !resRaw || resRaw.toLowerCase() === 'auto' ? '720P' : resUpper
+    if (!['480P', '720P', '1080P'].includes(hwRes)) {
+      throw new Error(`HappyWan (${m}) supports 480P, 720P, or 1080P resolution only (got ${resolution}).`)
+    }
+    if (lastImg && !img) {
+      throw new Error(`HappyWan (${m}) requires imageUrl (first_frame) whenever lastFrameUrl is provided.`)
+    }
+    for (const candidate of [img, lastImg, ...refImgs, ...videos, ...audios]) {
+      if (candidate && !/^https:\/\//i.test(candidate)) {
+        throw new Error(`HappyWan (${m}) requires public https:// media URLs (inline data: URIs and non-HTTPS URLs are not accepted).`)
+      }
+    }
+    const frameSet = new Set([img, lastImg].filter(Boolean))
+    if (frameSet.size > 0) {
+      if (videos.length > 0 || audios.length > 0) {
+        throw new Error(`HappyWan (${m}) cannot mix first_frame/last_frame with reference videoUrls or audioUrls.`)
+      }
+      const extraRefs = refImgs.filter((u) => !frameSet.has(u))
+      if (extraRefs.length > 0) {
+        throw new Error(
+          `HappyWan (${m}) cannot mix first_frame/last_frame with different referenceImages URLs. Use either first/last frames OR referenceImages.`
+        )
+      }
+    } else if (refImgs.length > 50) {
+      throw new Error(`HappyWan (${m}) supports at most 50 reference images.`)
+    }
     const body = {
       model: m,
       prompt: cleanPrompt,
-      duration: Number(duration),
-      resolution: resUpper,
+      duration: dur,
+      seconds: String(dur),
+      resolution: hwRes,
       ratio: aspectRatio,
+      audio: Boolean(generateAudio),
+      output_format: 'mp4',
     }
     if (img) body.first_frame = img
     if (lastImg) body.last_frame = lastImg
+    if (frameSet.size === 0) {
+      if (refImgs.length > 0) body.reference_images = refImgs
+      if (videos.length > 0) body.videos = videos
+      if (audios.length > 0) body.audios = audios
+    }
     return body
   }
 
