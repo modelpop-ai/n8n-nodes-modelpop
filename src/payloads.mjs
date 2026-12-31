@@ -456,13 +456,168 @@ export function buildUnifiedVideoPayload({
   return body
 }
 
-export function buildImagePayload({ model, prompt, size = '1024x1024', n = 1 }) {
-  return {
-    model: String(model || 'gpt-image-2.6-flare').trim(),
-    prompt,
-    size,
-    n: Number(n) || 1,
+const ASYNC_MIDJOURNEY_MODELS = new Set([
+  'midjourney-imagine',
+  'midjourney-imagine-fast',
+  'midjourney-imagine-economy',
+])
+
+function inspectMjFlag(prompt, flagNames) {
+  const tokens = String(prompt || '').split(/[\s,;]+/).filter(Boolean)
+  let present = false
+  let active = false
+  for (const raw of tokens) {
+    const low = raw.toLowerCase()
+    for (const name of flagNames) {
+      const prefix = `--${name}`
+      if (low === prefix) {
+        present = true
+        active = true
+      } else if (low.startsWith(`${prefix}=`)) {
+        present = true
+        const val = low.slice(prefix.length + 1).trim()
+        active = !['false', '0', 'no', 'off'].includes(val)
+      }
+    }
   }
+  return { present, active }
+}
+
+export function buildImageRequest({
+  model,
+  prompt,
+  size = '',
+  resolution = '',
+  aspectRatio = '',
+  referenceImages = '',
+  n = 1,
+}) {
+  const cleanModel = String(model || 'gpt-image-2.6-flare').trim()
+  const cleanPrompt = String(prompt || '').trim()
+  if (!cleanModel || !cleanPrompt) {
+    throw new Error('Both model and prompt are required.')
+  }
+  const lower = cleanModel.toLowerCase()
+  const isAsyncMj = ASYNC_MIDJOURNEY_MODELS.has(lower)
+  const isSyncMj = lower.startsWith('midjourney-imagine-') && !isAsyncMj
+  const isMj = isAsyncMj || isSyncMj
+  const isSeedream = lower.includes('seedream')
+  const isUnifiedClarity = lower.startsWith('gpt-image-2') || lower.startsWith('nano-banana')
+
+  const cleanSize = String(size || '').trim()
+  const cleanRes = String(resolution || '').trim()
+  const normRes = !cleanRes || cleanRes.toLowerCase() === 'auto' ? '' : cleanRes.toUpperCase()
+  const cleanAr = String(aspectRatio || '').trim()
+  const effAr = !cleanAr || cleanAr.toLowerCase() === 'auto' ? '' : cleanAr
+  const refs = Array.isArray(referenceImages)
+    ? [...new Set(referenceImages.map((u) => String(u || '').trim()).filter(Boolean))]
+    : parseUrlList(referenceImages)
+  const count = Number(n) || 1
+
+  const sizeMatch = /^\s*(\d{3,5})\s*[xX*×]\s*(\d{3,5})\s*$/.exec(cleanSize)
+  const sizeMaxSide = sizeMatch ? Math.max(Number(sizeMatch[1]), Number(sizeMatch[2])) : 0
+
+  if (isSyncMj && count !== 1 && count !== 4) {
+    throw new Error(`${cleanModel} returns 4 standalone PNGs per call (omit n or set n=1 / n=4).`)
+  }
+  if (isSeedream && count !== 1) {
+    throw new Error(`${cleanModel} requires n=1.`)
+  }
+  if (isAsyncMj && refs.length > 0) {
+    throw new Error(`Async ${cleanModel} (/generations) does not support reference images. Switch to midjourney-imagine-v9 or midjourney-imagine-v8.2.`)
+  }
+  if (isAsyncMj && (normRes === '2K' || normRes === '4K')) {
+    throw new Error(`Async ${cleanModel} (/generations) produces standard 4-image grids (not ${normRes}).`)
+  }
+
+  if (lower === 'midjourney-imagine-v7') {
+    const bad = []
+    if (inspectMjFlag(cleanPrompt, ['hd']).active) bad.push('--hd')
+    if (inspectMjFlag(cleanPrompt, ['4k', 'uhd']).active) bad.push('--4k')
+    for (const flag of ['--cref', '--stop']) {
+      if (new RegExp(`(?:^|[\\s,;])${flag.replace('-', '\\-')}(?:=[^\\s,;]+)?(?:$|[\\s,;])`, 'i').test(cleanPrompt)) {
+        bad.push(flag)
+      }
+    }
+    if ((normRes === '2K' || normRes === '4K') && !bad.includes('--hd')) bad.push(`--hd (resolution=${normRes})`)
+    if (sizeMaxSide >= 1800 && !bad.includes('--hd')) bad.push(`--hd (size=${cleanSize})`)
+    if (bad.length > 0) {
+      throw new Error(`midjourney-imagine-v7 does not support ${bad.join(', ')} (rejected at $0).`)
+    }
+  }
+
+  if (lower === 'midjourney-imagine-v9') {
+    if (normRes === '4K' || inspectMjFlag(cleanPrompt, ['4k', 'uhd']).active || /4k|uhd/i.test(cleanSize) || sizeMaxSide >= 3200) {
+      throw new Error('midjourney-imagine-v9 supports 1K (default) and native 2K (--hd) only; 4K (>=3200px) is not supported.')
+    }
+  }
+
+  if (lower === 'midjourney-imagine-v9' || lower === 'midjourney-imagine-v8.2') {
+    const hdFlag = inspectMjFlag(cleanPrompt, ['hd'])
+    if (normRes === '1K' && (sizeMaxSide >= 1800 || hdFlag.active)) {
+      throw new Error(`${cleanModel} has conflicting resolution (1K) and 2K/--hd parameters.`)
+    }
+    if ((normRes === '2K' || (sizeMaxSide >= 1800 && sizeMaxSide < 3200)) && hdFlag.present && !hdFlag.active) {
+      throw new Error(`${cleanModel} has conflicting resolution/size (2K) and disabled --hd flag.`)
+    }
+  }
+
+  if (isSyncMj) {
+    if (refs.length > 4) {
+      throw new Error(`${cleanModel} supports at most 4 reference image URLs.`)
+    }
+    for (const u of refs) {
+      if (!/^https:\/\//i.test(u) && !/^data:image\//i.test(u)) {
+        throw new Error(`${cleanModel} requires public https:// (or data:image/) reference URLs.`)
+      }
+    }
+  } else if (refs.length > 14) {
+    throw new Error(`${cleanModel} supports at most 14 reference image URLs.`)
+  }
+
+  let effectivePrompt = cleanPrompt
+  if (isMj) {
+    if (effAr && !/(?:^|[\s,;])--(?:ar|aspect)(?:=[^\s,;]+)?(?:$|[\s,;])/i.test(effectivePrompt)) {
+      effectivePrompt = `${effectivePrompt} --ar ${effAr}`
+    }
+    if (
+      isSyncMj &&
+      lower !== 'midjourney-imagine-v7' &&
+      (normRes === '2K' || (sizeMaxSide >= 1800 && sizeMaxSide < 3200)) &&
+      !inspectMjFlag(effectivePrompt, ['hd']).active
+    ) {
+      effectivePrompt = `${effectivePrompt} --hd`
+    }
+  }
+
+  const endpoint = isAsyncMj ? '/generations' : !isMj && refs.length > 0 ? '/v1/images/edits' : '/v1/images/generations'
+  const body = { model: cleanModel, prompt: effectivePrompt }
+
+  if (isAsyncMj) {
+    body.n = 1
+  } else if (isSyncMj) {
+    if (refs.length === 1) body.image = refs[0]
+    else if (refs.length > 1) body.images = refs
+  } else {
+    body.n = count
+    if (cleanSize) body.size = cleanSize
+    if (effAr) body.aspect_ratio = effAr
+    if (normRes) {
+      body.resolution = cleanRes
+      if (isUnifiedClarity) {
+        body.imageSize = cleanRes
+        body.quality = cleanRes
+      }
+    }
+    if (refs.length === 1) body.image = refs[0]
+    else if (refs.length > 1) body[isSeedream ? 'image' : 'images'] = refs
+  }
+
+  return { endpoint, body, isAsyncMj }
+}
+
+export function buildImagePayload(params) {
+  return buildImageRequest(params).body
 }
 
 export function buildChatPayload({ model, systemPrompt = '', prompt, temperature = 0.7, maxTokens = 1024 }) {

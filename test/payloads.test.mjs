@@ -4,6 +4,7 @@ import {
   normalizeBaseUrl,
   buildUnifiedVideoPayload,
   buildImagePayload,
+  buildImageRequest,
   buildChatPayload,
   getVideoPollingConfig,
 } from '../src/payloads.mjs'
@@ -285,10 +286,46 @@ test('wan3.0-video uses uppercase resolution and images array', () => {
   assert.deepEqual(body.images, ['https://example.com/product.jpg'])
 })
 
-test('image and chat payload builders preserve canonical model IDs', () => {
+test('image and chat payload builders preserve canonical model IDs and enforce f4017bb7 Midjourney guards', () => {
   const img = buildImagePayload({ model: 'gpt-image-2.6-flare', prompt: 'Minimal icon', size: '1024x1024', n: 2 })
   assert.equal(img.model, 'gpt-image-2.6-flare')
   assert.equal(img.n, 2)
+
+  // Midjourney V9: 16:9 2K (2752x1536) allowed + appends --hd, up to 4 refs, rejects 4K / >=3200px / 1K+2K & size2K+--hd=false conflicts
+  const mjV9 = buildImageRequest({
+    model: 'midjourney-imagine-v9',
+    prompt: 'Alpine pavilion --4k=false',
+    size: '2752x1536',
+    aspectRatio: '16:9',
+    referenceImages: 'https://example.com/1.png\nhttps://example.com/2.png',
+    n: 4,
+  })
+  assert.equal(mjV9.endpoint, '/v1/images/generations')
+  assert.equal(mjV9.isAsyncMj, false)
+  assert.match(mjV9.body.prompt, /--ar 16:9/)
+  assert.match(mjV9.body.prompt, /--hd$/)
+  assert.deepEqual(mjV9.body.images, ['https://example.com/1.png', 'https://example.com/2.png'])
+
+  const mjV7Refs = buildImageRequest({
+    model: 'midjourney-imagine-v7',
+    prompt: 'Studio',
+    referenceImages: 'https://example.com/1.png, https://example.com/2.png',
+    n: 4,
+  })
+  assert.deepEqual(mjV7Refs.body.images, ['https://example.com/1.png', 'https://example.com/2.png'])
+
+  const mjAsync = buildImageRequest({ model: 'midjourney-imagine', prompt: 'Studio', aspectRatio: '16:9' })
+  assert.equal(mjAsync.endpoint, '/generations')
+  assert.equal(mjAsync.isAsyncMj, true)
+  assert.equal(mjAsync.body.n, 1)
+
+  assert.throws(() => buildImageRequest({ model: 'midjourney-imagine-v9', prompt: 'x', size: '3200x1800' }), /3200/)
+  assert.throws(() => buildImageRequest({ model: 'midjourney-imagine-v9', prompt: 'x --4k=false --4k' }), /4K/)
+  assert.throws(() => buildImageRequest({ model: 'midjourney-imagine-v9', prompt: 'x --hd', resolution: '1K' }), /conflicting resolution \(1K\)/i)
+  assert.throws(() => buildImageRequest({ model: 'midjourney-imagine-v9', prompt: 'x --hd=false', size: '2752x1536' }), /conflicting resolution\/size \(2K\)/i)
+  assert.throws(() => buildImageRequest({ model: 'midjourney-imagine-v8.2', prompt: 'x', n: 2 }), /n=1 \/ n=4/)
+  assert.throws(() => buildImageRequest({ model: 'midjourney-imagine-v7', prompt: 'x', resolution: '2K' }), /--hd/)
+  assert.throws(() => buildImageRequest({ model: 'midjourney-imagine', prompt: 'x', referenceImages: 'https://example.com/1.png' }), /does not support reference/i)
 
   const chat = buildChatPayload({ model: 'claude-sonnet-5', systemPrompt: 'Be concise', prompt: 'Hello' })
   assert.equal(chat.messages.length, 2)

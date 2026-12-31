@@ -38,6 +38,164 @@ function parseUrlList(raw?: string): string[] {
   return [...new Set(raw.split(/[\r\n,]+/).map((u) => u.trim()).filter(Boolean))]
 }
 
+const ASYNC_MIDJOURNEY_MODELS = new Set([
+  'midjourney-imagine',
+  'midjourney-imagine-fast',
+  'midjourney-imagine-economy',
+])
+
+function inspectMjFlag(prompt: string, flagNames: string[]): { present: boolean; active: boolean } {
+  const tokens = String(prompt || '').split(/[\s,;]+/).filter(Boolean)
+  let present = false
+  let active = false
+  for (const raw of tokens) {
+    const low = raw.toLowerCase()
+    for (const name of flagNames) {
+      const prefix = `--${name}`
+      if (low === prefix) {
+        present = true
+        active = true
+      } else if (low.startsWith(`${prefix}=`)) {
+        present = true
+        const val = low.slice(prefix.length + 1).trim()
+        active = !['false', '0', 'no', 'off'].includes(val)
+      }
+    }
+  }
+  return { present, active }
+}
+
+function buildImageRequest(params: {
+  model: string
+  prompt: string
+  size?: string
+  resolution?: string
+  aspectRatio?: string
+  referenceImages?: string
+  n?: number
+}): { endpoint: string; body: Record<string, unknown>; isAsyncMj: boolean } {
+  const cleanModel = String(params.model || 'gpt-image-2.6-flare').trim()
+  const cleanPrompt = String(params.prompt || '').trim()
+  if (!cleanModel || !cleanPrompt) {
+    throw new Error('Both model and prompt are required.')
+  }
+  const lower = cleanModel.toLowerCase()
+  const isAsyncMj = ASYNC_MIDJOURNEY_MODELS.has(lower)
+  const isSyncMj = lower.startsWith('midjourney-imagine-') && !isAsyncMj
+  const isMj = isAsyncMj || isSyncMj
+  const isSeedream = lower.includes('seedream')
+  const isUnifiedClarity = lower.startsWith('gpt-image-2') || lower.startsWith('nano-banana')
+
+  const cleanSize = String(params.size || '').trim()
+  const cleanRes = String(params.resolution || '').trim()
+  const normRes = !cleanRes || cleanRes.toLowerCase() === 'auto' ? '' : cleanRes.toUpperCase()
+  const cleanAr = String(params.aspectRatio || '').trim()
+  const effAr = !cleanAr || cleanAr.toLowerCase() === 'auto' ? '' : cleanAr
+  const refs = parseUrlList(params.referenceImages)
+  const count = Number(params.n) || 1
+
+  const sizeMatch = /^\s*(\d{3,5})\s*[xX*×]\s*(\d{3,5})\s*$/.exec(cleanSize)
+  const sizeMaxSide = sizeMatch ? Math.max(Number(sizeMatch[1]), Number(sizeMatch[2])) : 0
+
+  if (isSyncMj && count !== 1 && count !== 4) {
+    throw new Error(`${cleanModel} returns 4 standalone PNGs per call (omit n or set n=1 / n=4).`)
+  }
+  if (isSeedream && count !== 1) {
+    throw new Error(`${cleanModel} requires n=1.`)
+  }
+  if (isAsyncMj && refs.length > 0) {
+    throw new Error(`Async ${cleanModel} (/generations) does not support reference images. Switch to midjourney-imagine-v9 or midjourney-imagine-v8.2.`)
+  }
+  if (isAsyncMj && (normRes === '2K' || normRes === '4K')) {
+    throw new Error(`Async ${cleanModel} (/generations) produces standard 4-image grids (not ${normRes}).`)
+  }
+
+  if (lower === 'midjourney-imagine-v7') {
+    const bad: string[] = []
+    if (inspectMjFlag(cleanPrompt, ['hd']).active) bad.push('--hd')
+    if (inspectMjFlag(cleanPrompt, ['4k', 'uhd']).active) bad.push('--4k')
+    for (const flag of ['--cref', '--stop']) {
+      if (new RegExp(`(?:^|[\\s,;])${flag.replace('-', '\\-')}(?:=[^\\s,;]+)?(?:$|[\\s,;])`, 'i').test(cleanPrompt)) {
+        bad.push(flag)
+      }
+    }
+    if ((normRes === '2K' || normRes === '4K') && !bad.includes('--hd')) bad.push(`--hd (resolution=${normRes})`)
+    if (sizeMaxSide >= 1800 && !bad.includes('--hd')) bad.push(`--hd (size=${cleanSize})`)
+    if (bad.length > 0) {
+      throw new Error(`midjourney-imagine-v7 does not support ${bad.join(', ')} (rejected at $0).`)
+    }
+  }
+
+  if (lower === 'midjourney-imagine-v9') {
+    if (normRes === '4K' || inspectMjFlag(cleanPrompt, ['4k', 'uhd']).active || /4k|uhd/i.test(cleanSize) || sizeMaxSide >= 3200) {
+      throw new Error('midjourney-imagine-v9 supports 1K (default) and native 2K (--hd) only; 4K (>=3200px) is not supported.')
+    }
+  }
+
+  if (lower === 'midjourney-imagine-v9' || lower === 'midjourney-imagine-v8.2') {
+    const hdFlag = inspectMjFlag(cleanPrompt, ['hd'])
+    if (normRes === '1K' && (sizeMaxSide >= 1800 || hdFlag.active)) {
+      throw new Error(`${cleanModel} has conflicting resolution (1K) and 2K/--hd parameters.`)
+    }
+    if ((normRes === '2K' || (sizeMaxSide >= 1800 && sizeMaxSide < 3200)) && hdFlag.present && !hdFlag.active) {
+      throw new Error(`${cleanModel} has conflicting resolution/size (2K) and disabled --hd flag.`)
+    }
+  }
+
+  if (isSyncMj) {
+    if (refs.length > 4) {
+      throw new Error(`${cleanModel} supports at most 4 reference image URLs.`)
+    }
+    for (const u of refs) {
+      if (!/^https:\/\//i.test(u) && !/^data:image\//i.test(u)) {
+        throw new Error(`${cleanModel} requires public https:// (or data:image/) reference URLs.`)
+      }
+    }
+  } else if (refs.length > 14) {
+    throw new Error(`${cleanModel} supports at most 14 reference image URLs.`)
+  }
+
+  let effectivePrompt = cleanPrompt
+  if (isMj) {
+    if (effAr && !/(?:^|[\s,;])--(?:ar|aspect)(?:=[^\s,;]+)?(?:$|[\s,;])/i.test(effectivePrompt)) {
+      effectivePrompt = `${effectivePrompt} --ar ${effAr}`
+    }
+    if (
+      isSyncMj &&
+      lower !== 'midjourney-imagine-v7' &&
+      (normRes === '2K' || (sizeMaxSide >= 1800 && sizeMaxSide < 3200)) &&
+      !inspectMjFlag(effectivePrompt, ['hd']).active
+    ) {
+      effectivePrompt = `${effectivePrompt} --hd`
+    }
+  }
+
+  const endpoint = isAsyncMj ? '/generations' : !isMj && refs.length > 0 ? '/v1/images/edits' : '/v1/images/generations'
+  const body: Record<string, unknown> = { model: cleanModel, prompt: effectivePrompt }
+
+  if (isAsyncMj) {
+    body.n = 1
+  } else if (isSyncMj) {
+    if (refs.length === 1) body.image = refs[0]
+    else if (refs.length > 1) body.images = refs
+  } else {
+    body.n = count
+    if (cleanSize) body.size = cleanSize
+    if (effAr) body.aspect_ratio = effAr
+    if (normRes) {
+      body.resolution = cleanRes
+      if (isUnifiedClarity) {
+        body.imageSize = cleanRes
+        body.quality = cleanRes
+      }
+    }
+    if (refs.length === 1) body.image = refs[0]
+    else if (refs.length > 1) body[isSeedream ? 'image' : 'images'] = refs
+  }
+
+  return { endpoint, body, isAsyncMj }
+}
+
 function buildUnifiedVideoBody(params: {
   model: string
   prompt: string
@@ -564,11 +722,52 @@ export class ModelPop implements INodeType {
         description: 'Auto-polls up to 21 min for Meta Muse Video 2.0 / Seedance 2.6 / Kling 4.5 async queues (10 min for fast models)',
       },
       {
-        displayName: 'Image Size',
+        displayName: 'Image Size (Optional)',
         name: 'size',
         type: 'string',
-        default: '1024x1024',
+        default: '',
         displayOptions: { show: { resource: ['image'] } },
+        description: 'Optional pixel dimensions (e.g. 1024x1024, 2048x2048, 2752x1536). Leave empty to let resolution/aspectRatio control output.',
+      },
+      {
+        displayName: 'Image Resolution',
+        name: 'imageResolution',
+        type: 'string',
+        default: 'auto',
+        displayOptions: { show: { resource: ['image'] } },
+        description: 'Optional clarity tier (auto, 1K, 1.5K, 2K, 4K; Midjourney V9/V8.2 support 1K & 2K --hd; V7 is 1K only)',
+      },
+      {
+        displayName: 'Image Aspect Ratio',
+        name: 'imageAspectRatio',
+        type: 'string',
+        default: 'auto',
+        displayOptions: { show: { resource: ['image'] } },
+        description: 'Optional aspect ratio (auto, 1:1, 16:9, 9:16, 4:3, 3:4, 3:2, 2:3, 21:9)',
+      },
+      {
+        displayName: 'Reference Image URLs (Optional, Comma/Newline Separated)',
+        name: 'imageReferenceUrls',
+        type: 'string',
+        default: '',
+        displayOptions: { show: { resource: ['image'] } },
+        description: 'Optional public https:// (or data:image/) reference URLs (up to 4 on Midjourney V9/V8.2/V7; up to 14 on Nano Banana / GPT Image)',
+      },
+      {
+        displayName: 'Image Count (n)',
+        name: 'imageCount',
+        type: 'number',
+        default: 1,
+        displayOptions: { show: { resource: ['image'] } },
+        description: 'Number of outputs (1-4; sync Midjourney V9/V8.2/V7 accept 1 or 4 and always return 4 standalone PNGs/call)',
+      },
+      {
+        displayName: 'Wait For Async Image Completion',
+        name: 'waitForImageCompletion',
+        type: 'boolean',
+        default: true,
+        displayOptions: { show: { resource: ['image'] } },
+        description: 'Auto-polls /generations/{task_id} for async midjourney-imagine 4-image grids',
       },
       {
         displayName: 'System Prompt (Optional)',
@@ -662,15 +861,66 @@ export class ModelPop implements INodeType {
         }
         returnData.push({ json: finalResult })
       } else if (resource === 'image') {
-        const size = this.getNodeParameter('size', i) as string
+        const size = this.getNodeParameter('size', i, '') as string
+        const imageResolution = this.getNodeParameter('imageResolution', i, 'auto') as string
+        const imageAspectRatio = this.getNodeParameter('imageAspectRatio', i, 'auto') as string
+        const imageReferenceUrls = this.getNodeParameter('imageReferenceUrls', i, '') as string
+        const imageCount = this.getNodeParameter('imageCount', i, 1) as number
+        const waitForImageCompletion = this.getNodeParameter('waitForImageCompletion', i, true) as boolean
+
+        const built = buildImageRequest({
+          model,
+          prompt,
+          size,
+          resolution: imageResolution,
+          aspectRatio: imageAspectRatio,
+          referenceImages: imageReferenceUrls,
+          n: imageCount,
+        })
+        const apiOrigin = baseUrl.replace(/\/v1$/, '')
         const res = await this.helpers.httpRequestWithAuthentication.call(this, 'modelPopApi', {
           method: 'POST',
-          url: `${baseUrl}/images/generations`,
+          url: `${apiOrigin}${built.endpoint}`,
           headers: { 'Idempotency-Key': makeIdempotencyKey('n8n-img') },
-          body: { model, prompt, size, n: 1 },
+          body: built.body,
           json: true,
         })
-        returnData.push({ json: res })
+
+        let finalImageRes = res
+        const imgTaskId = res?.task_id || res?.id
+        if (built.isAsyncMj && waitForImageCompletion && imgTaskId) {
+          let finished = false
+          let transientErrors = 0
+          for (let attempt = 0; attempt < 120; attempt++) {
+            await new Promise((resolve) => setTimeout(resolve, 5000))
+            try {
+              const polled = await this.helpers.httpRequestWithAuthentication.call(this, 'modelPopApi', {
+                method: 'GET',
+                url: `${apiOrigin}/generations/${encodeURIComponent(String(imgTaskId))}`,
+                json: true,
+              })
+              transientErrors = 0
+              finalImageRes = polled
+              const st = String(polled?.status || polled?.state || '').toLowerCase()
+              if (
+                ['completed', 'succeeded', 'success', 'done', 'failed', 'fail', 'failure', 'error', 'expired', 'cancelled', 'canceled'].includes(st) ||
+                (Array.isArray(polled?.data) && polled.data.length > 0)
+              ) {
+                finished = true
+                break
+              }
+            } catch (err) {
+              transientErrors += 1
+              if (transientErrors >= 10) throw err
+            }
+          }
+          if (!finished) {
+            throw new Error(
+              `Timed out waiting for ModelPop async image task ${imgTaskId} (${model}). Query GET ${apiOrigin}/generations/${encodeURIComponent(String(imgTaskId))} to check status.`,
+            )
+          }
+        }
+        returnData.push({ json: finalImageRes })
       } else {
         const systemPrompt = this.getNodeParameter('systemPrompt', i) as string
         const messages: Array<{ role: string; content: string }> = []
